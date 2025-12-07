@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 import yfinance as yf
 import matplotlib.pyplot as plt
 import pandas as pd
+import numpy as np
 
 
 def parse_time_period(period_str):
@@ -40,6 +41,59 @@ def parse_time_period(period_str):
         return None, None, period_str
 
     raise ValueError(f"Invalid period '{period_str}'. Use formats like: 1d, 1mo, 1y, or YYYY-MM-DD:YYYY-MM-DD")
+
+
+def parse_duration(duration_str):
+    """
+    Parse a duration string and return a timedelta.
+
+    Supports:
+    - Days: 1d, 5d, 10d
+    - Weeks: 1w, 2w, 4w
+    - Months (approximate): 1mo, 3mo, 6mo (assumes 30 days per month)
+    - Years (approximate): 1y, 2y (assumes 365 days per year)
+
+    Args:
+        duration_str: Duration string (e.g., "1mo", "3mo", "6mo")
+
+    Returns:
+        timedelta: Corresponding time delta
+    """
+    duration_str = duration_str.lower().strip()
+
+    # Parse days
+    if duration_str.endswith('d'):
+        try:
+            days = int(duration_str[:-1])
+            return timedelta(days=days)
+        except ValueError:
+            raise ValueError(f"Invalid duration: {duration_str}")
+
+    # Parse weeks
+    if duration_str.endswith('w'):
+        try:
+            weeks = int(duration_str[:-1])
+            return timedelta(weeks=weeks)
+        except ValueError:
+            raise ValueError(f"Invalid duration: {duration_str}")
+
+    # Parse months (approximate)
+    if duration_str.endswith('mo'):
+        try:
+            months = int(duration_str[:-2])
+            return timedelta(days=months * 30)
+        except ValueError:
+            raise ValueError(f"Invalid duration: {duration_str}")
+
+    # Parse years (approximate)
+    if duration_str.endswith('y'):
+        try:
+            years = int(duration_str[:-1])
+            return timedelta(days=years * 365)
+        except ValueError:
+            raise ValueError(f"Invalid duration: {duration_str}")
+
+    raise ValueError(f"Invalid duration '{duration_str}'. Use formats like: 1d, 1w, 1mo, 1y")
 
 
 def is_isin(identifier):
@@ -147,7 +201,7 @@ def fetch_stock_data(identifiers, start_date=None, end_date=None, period='1mo'):
     return stock_data
 
 
-def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None):
+def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, milestone_dates=None, milestone_labels=None):
     """
     Create a chart with normalized stock performance over time.
     All stocks start at 0% and show relative percentage change.
@@ -156,12 +210,20 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None):
         stock_data: Dictionary mapping ticker to DataFrame
         title: Chart title
         benchmark_data: Optional tuple of (benchmark_ticker, benchmark_df)
+        milestone_dates: Optional list of dates to mark with vertical lines
+        milestone_labels: Optional list of labels for the milestones
     """
     if not stock_data:
         print("No stock data to plot", file=sys.stderr)
         return
 
-    fig, ax = plt.subplots(figsize=(12, 6))
+    # Adjust figure size if we need space for a table
+    if milestone_dates:
+        fig, (ax, table_ax) = plt.subplots(2, 1, figsize=(12, 8),
+                                            gridspec_kw={'height_ratios': [3, 1]})
+        table_ax.axis('off')
+    else:
+        fig, ax = plt.subplots(figsize=(12, 6))
 
     # Calculate percentage changes for all items
     items_with_pct = []
@@ -227,6 +289,68 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None):
     ax.legend(loc='best')
     ax.grid(True, alpha=0.3)
     plt.xticks(rotation=45)
+
+    # Draw milestone markers and create performance table
+    if milestone_dates:
+        # Draw vertical lines at milestone dates
+        for i, milestone_date in enumerate(milestone_dates):
+            ax.axvline(x=milestone_date, color='red', linestyle=':', linewidth=1, alpha=0.5)
+
+        # Collect performance data at milestones
+        # Include start date (0%) and end date
+        all_dates = [items_with_pct[0]['df'].index[0]] + milestone_dates + [items_with_pct[0]['df'].index[-1]]
+        all_labels = ['Start'] + (milestone_labels if milestone_labels else [f'M{i+1}' for i in range(len(milestone_dates))]) + ['End']
+
+        # Build table data (transposed: rows = tickers, columns = dates)
+        table_data = []
+
+        # Header row: ['Ticker', 'Start\n2024-01-01', '3mo\n2024-04-01', ...]
+        header_row = ['Ticker'] + [f"{label}\n{date.strftime('%Y-%m-%d')}" for label, date in zip(all_labels, all_dates)]
+        table_data.append(header_row)
+
+        # Data rows: one per ticker
+        for item in items_with_pct:
+            ticker = item['ticker']
+            df = item['df']
+            start_price = item['start_price']
+
+            row = [ticker]
+
+            for date in all_dates:
+                # Find closest date in the dataframe
+                try:
+                    idx = df.index.get_indexer([date], method='nearest')[0]
+                    if idx >= 0 and idx < len(df):
+                        price_at_date = df['Close'].iloc[idx]
+                        pct_at_date = ((price_at_date - start_price) / start_price) * 100
+                        sign = '+' if pct_at_date >= 0 else ''
+                        row.append(f"{sign}{pct_at_date:.2f}%")
+                    else:
+                        row.append('N/A')
+                except:
+                    row.append('N/A')
+
+            table_data.append(row)
+
+        # Create table
+        num_cols = len(header_row)
+        table = table_ax.table(cellText=table_data, cellLoc='center', loc='center',
+                              colWidths=[0.12] + [0.88 / (num_cols - 1)] * (num_cols - 1))
+        table.auto_set_font_size(False)
+        table.set_fontsize(9)
+        table.scale(1, 2)
+
+        # Style header row
+        for i in range(num_cols):
+            table[(0, i)].set_facecolor('#40466e')
+            table[(0, i)].set_text_props(weight='bold', color='white')
+
+        # Alternate row colors
+        for i in range(1, len(table_data)):
+            for j in range(num_cols):
+                if i % 2 == 0:
+                    table[(i, j)].set_facecolor('#f0f0f0')
+
     plt.tight_layout()
 
     plt.show()
@@ -246,10 +370,17 @@ Examples:
   %(prog)s AAPL IE00B4BNMY34 --period 6mo  # Mix tickers and ISINs
   %(prog)s TSLA RIVN --period 1y --benchmark "^GSPC"  # Compare with S&P 500
   %(prog)s AAPL MSFT --period 6mo --benchmark "^DJI"  # Compare with Dow Jones
+  %(prog)s AAPL GOOGL --period 1y --milestones "3mo,6mo,9mo"  # Mark milestones with table
 
 Period formats:
   - Relative: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max
   - Date range: YYYY-MM-DD:YYYY-MM-DD
+
+Milestone formats:
+  - Days: 1d, 5d, 10d, 30d
+  - Weeks: 1w, 2w, 4w
+  - Months: 1mo, 3mo, 6mo
+  - Years: 1y, 2y
         """
     )
 
@@ -273,6 +404,11 @@ Period formats:
     parser.add_argument(
         '-b', '--benchmark',
         help='Benchmark ticker symbol or ISIN to compare against (displayed as grey dashed line)'
+    )
+
+    parser.add_argument(
+        '-m', '--milestones',
+        help='Comma-separated list of durations to mark (e.g., "1mo,3mo,6mo") - shows vertical lines and performance table'
     )
 
     args = parser.parse_args()
@@ -328,8 +464,44 @@ Period formats:
         else:
             print(f"Warning: Could not fetch benchmark data for {args.benchmark}", file=sys.stderr)
 
+    # Parse milestones if specified
+    milestone_dates = None
+    milestone_labels = None
+    if args.milestones:
+        try:
+            # Get the start date from the first stock's data
+            first_stock_df = list(stock_data.values())[0]
+            data_start_date = first_stock_df.index[0]
+
+            # Parse milestone durations
+            milestone_strs = [m.strip() for m in args.milestones.split(',')]
+            milestone_dates = []
+            milestone_labels = []
+
+            for milestone_str in milestone_strs:
+                duration = parse_duration(milestone_str)
+                milestone_date = data_start_date + duration
+
+                # Make sure milestone is within the data range
+                if milestone_date <= first_stock_df.index[-1]:
+                    milestone_dates.append(milestone_date)
+                    milestone_labels.append(milestone_str)
+                else:
+                    print(f"Warning: Milestone '{milestone_str}' is beyond the data range, skipping", file=sys.stderr)
+
+            if not milestone_dates:
+                print("Warning: No valid milestones within data range", file=sys.stderr)
+                milestone_dates = None
+                milestone_labels = None
+
+        except ValueError as e:
+            print(f"Error parsing milestones: {e}", file=sys.stderr)
+            milestone_dates = None
+            milestone_labels = None
+
     # Plot the data
-    plot_stock_data(stock_data, title=title, benchmark_data=benchmark_data)
+    plot_stock_data(stock_data, title=title, benchmark_data=benchmark_data,
+                   milestone_dates=milestone_dates, milestone_labels=milestone_labels)
 
 
 if __name__ == '__main__':
