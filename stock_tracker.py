@@ -477,6 +477,10 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             # Track current highlighted ticker
             current_highlighted_ticker = [None]  # Use list to allow modification in nested function
 
+            # Table cell references (will be populated when table is created)
+            table_cells_by_ticker = {}
+            table_obj = [None]  # Use list to store table reference
+
             # Mouse hover event handler
             def on_hover(event):
                 if event.inaxes == ax and event.xdata is not None and event.ydata is not None:
@@ -502,10 +506,20 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                                 # Reset previous highlighting
                                 if current_highlighted_ticker[0] is not None:
                                     prev_ticker = current_highlighted_ticker[0]
+
+                                    # Reset previous line highlighting
                                     if prev_ticker in line_objects:
                                         prev_line = line_objects[prev_ticker]['line']
                                         prev_line.set_linewidth(line_objects[prev_ticker]['original_linewidth'])
                                         prev_line.set_alpha(line_objects[prev_ticker]['original_alpha'])
+
+                                    # Reset previous table row highlighting
+                                    if prev_ticker in table_cells_by_ticker and table_obj[0] is not None:
+                                        table = table_obj[0]
+                                        prev_ticker_info = table_cells_by_ticker[prev_ticker]
+                                        for cell_idx, (row, col) in enumerate(prev_ticker_info['cells']):
+                                            original_color = prev_ticker_info['original_colors'][cell_idx]
+                                            table[(row, col)].set_facecolor(original_color)
 
                                 # Get the y-range for this stock's row
                                 xlim = ax.get_xlim()
@@ -522,6 +536,13 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                                     line.set_linewidth(4)  # Make line thicker
                                     line.set_alpha(1.0)  # Make line fully opaque
                                     line.set_zorder(5)  # Bring to front
+
+                                # Highlight the corresponding table rows
+                                if ticker in table_cells_by_ticker and table_obj[0] is not None:
+                                    table = table_obj[0]
+                                    ticker_info = table_cells_by_ticker[ticker]
+                                    for cell_idx, (row, col) in enumerate(ticker_info['cells']):
+                                        table[(row, col)].set_facecolor('#ffffcc')  # Light yellow highlight
 
                                 current_highlighted_ticker[0] = ticker
                             # Format volume with percentage change (like in the table)
@@ -593,11 +614,22 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                     highlight_rect.set_visible(False)
                     if current_highlighted_ticker[0] is not None:
                         ticker = current_highlighted_ticker[0]
+
+                        # Reset line highlighting
                         if ticker in line_objects:
                             line = line_objects[ticker]['line']
                             line.set_linewidth(line_objects[ticker]['original_linewidth'])
                             line.set_alpha(line_objects[ticker]['original_alpha'])
                             line.set_zorder(2)  # Reset to original zorder
+
+                        # Reset table row highlighting
+                        if ticker in table_cells_by_ticker and table_obj[0] is not None:
+                            table = table_obj[0]
+                            ticker_info = table_cells_by_ticker[ticker]
+                            for cell_idx, (row, col) in enumerate(ticker_info['cells']):
+                                original_color = ticker_info['original_colors'][cell_idx]
+                                table[(row, col)].set_facecolor(original_color)
+
                         current_highlighted_ticker[0] = None
 
                     fig.canvas.draw_idle()
@@ -723,24 +755,44 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         table.set_fontsize(9)
         table.scale(1, 1.8)
 
+        # Store table reference for hover handler
+        table_obj[0] = table
+
         # Style header row
         for i in range(num_cols):
             table[(0, i)].set_facecolor('#40466e')
             table[(0, i)].set_text_props(weight='bold', color='white')
 
-        # Style data rows
+        # Style data rows and store table cell references for highlighting
+        # Note: table_cells_by_ticker is already defined in the heatmap section above
         ticker_index = 0
+        current_ticker = None
+
         for i in range(1, len(table_data)):
             row_type = row_types[i]
 
             # Determine background color (alternate per ticker pair)
             if row_type == 'pct':
                 ticker_index += 1
+                # Extract ticker from the first cell (may have \n(benchmark))
+                ticker_text = table_data[i][0]
+                current_ticker = ticker_text.split('\n')[0]  # Get ticker before any newline
+                table_cells_by_ticker[current_ticker] = {
+                    'rows': [i, i+1],  # pct row and vol row
+                    'cells': [],
+                    'original_colors': []
+                }
+
             bg_color = '#f0f0f0' if ticker_index % 2 == 0 else 'white'
 
             for j in range(num_cols):
                 # Set background color
                 table[(i, j)].set_facecolor(bg_color)
+
+                # Store cell reference and original color for this ticker
+                if current_ticker and current_ticker in table_cells_by_ticker:
+                    table_cells_by_ticker[current_ticker]['cells'].append((i, j))
+                    table_cells_by_ticker[current_ticker]['original_colors'].append(bg_color)
 
                 # Style first column (ticker names and empty cells)
                 if j == 0:
