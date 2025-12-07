@@ -327,8 +327,8 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         # Create labels for all milestone dates
         all_milestone_labels = ['Start'] + (milestone_labels if milestone_labels else [f'M{i+1}' for i in range(len(milestone_dates))]) + ['End']
 
-        # Collect volume data for heatmap (both absolute and percentage change)
-        volume_matrix = []  # Absolute volumes
+        # Collect volume data for heatmap (sum between milestones)
+        volume_matrix = []  # Sum of volumes between milestones
         volume_pct_matrix = []  # Percentage changes
         max_volume_pct = 0
         for item in items_with_pct:
@@ -337,32 +337,45 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             volume_pcts = []
             previous_volume = None
 
-            for date in all_milestone_dates:
-                try:
-                    idx = df.index.get_indexer([date], method='nearest')[0]
-                    if idx >= 0 and idx < len(df) and 'Volume' in df.columns:
-                        volume = df['Volume'].iloc[idx]
-                        if pd.notna(volume) and volume > 0:
-                            volumes.append(volume)
+            # Calculate sum of volumes between consecutive milestone dates
+            for i in range(len(all_milestone_dates)):
+                if i == 0:
+                    # First milestone (Start) - no period before it
+                    volumes.append(0)
+                    volume_pcts.append(None)
+                else:
+                    # Sum volumes from previous milestone to current milestone
+                    start_date = all_milestone_dates[i-1]
+                    end_date = all_milestone_dates[i]
 
-                            # Calculate percentage change from previous
-                            if previous_volume is not None and previous_volume > 0:
-                                vol_pct_change = ((volume - previous_volume) / previous_volume) * 100
-                                volume_pcts.append(vol_pct_change)
-                                max_volume_pct = max(max_volume_pct, abs(vol_pct_change))
+                    try:
+                        # Filter dataframe for the period between milestones
+                        mask = (df.index >= start_date) & (df.index <= end_date)
+                        period_df = df.loc[mask]
+
+                        if 'Volume' in period_df.columns and len(period_df) > 0:
+                            volume_sum = period_df['Volume'].sum()
+                            if pd.notna(volume_sum) and volume_sum > 0:
+                                volumes.append(volume_sum)
+
+                                # Calculate percentage change from previous period
+                                if previous_volume is not None and previous_volume > 0:
+                                    vol_pct_change = ((volume_sum - previous_volume) / previous_volume) * 100
+                                    volume_pcts.append(vol_pct_change)
+                                    max_volume_pct = max(max_volume_pct, abs(vol_pct_change))
+                                else:
+                                    volume_pcts.append(None)
+
+                                previous_volume = volume_sum
                             else:
-                                volume_pcts.append(None)  # First milestone has no previous
-
-                            previous_volume = volume
+                                volumes.append(0)
+                                volume_pcts.append(None)
                         else:
                             volumes.append(0)
                             volume_pcts.append(None)
-                    else:
+                    except:
                         volumes.append(0)
                         volume_pcts.append(None)
-                except:
-                    volumes.append(0)
-                    volume_pcts.append(None)
 
             volume_matrix.append(volumes)
             volume_pct_matrix.append(volume_pcts)
@@ -695,7 +708,7 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             previous_volume = None
 
             for date_idx, date in enumerate(all_dates):
-                # Find closest date in the dataframe
+                # Find closest date in the dataframe for price
                 try:
                     idx = df.index.get_indexer([date], method='nearest')[0]
                     if idx >= 0 and idx < len(df):
@@ -707,27 +720,41 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                         pct_row.append(f"{sign}{pct_at_date:.2f}%")
                         pct_row_values.append(pct_at_date)
 
-                        # Volume row - show absolute value with percentage change from previous milestone
-                        if 'Volume' in df.columns:
-                            volume_at_date = df['Volume'].iloc[idx]
-                            if pd.notna(volume_at_date) and volume_at_date > 0:
-                                formatted_vol = format_volume(volume_at_date)
-                                if previous_volume is not None and previous_volume > 0:
-                                    vol_pct_change = ((volume_at_date - previous_volume) / previous_volume) * 100
-                                    vol_sign = '+' if vol_pct_change >= 0 else ''
-                                    vol_row.append(f"{formatted_vol} ({vol_sign}{vol_pct_change:.2f}%)")
-                                    vol_row_values.append(vol_pct_change)
-                                else:
-                                    # First milestone - no previous to compare
-                                    vol_row.append(formatted_vol)
-                                    vol_row_values.append(None)
-                                previous_volume = volume_at_date
-                            else:
-                                vol_row.append('-')
-                                vol_row_values.append(None)
-                        else:
+                        # Volume row - show sum of volumes between milestones
+                        if date_idx == 0:
+                            # First date (Start) - no period before it
                             vol_row.append('-')
                             vol_row_values.append(None)
+                        else:
+                            # Sum volumes from previous date to current date
+                            prev_date = all_dates[date_idx - 1]
+                            try:
+                                mask = (df.index >= prev_date) & (df.index <= date)
+                                period_df = df.loc[mask]
+
+                                if 'Volume' in period_df.columns and len(period_df) > 0:
+                                    volume_sum = period_df['Volume'].sum()
+                                    if pd.notna(volume_sum) and volume_sum > 0:
+                                        formatted_vol = format_volume(volume_sum)
+                                        if previous_volume is not None and previous_volume > 0:
+                                            vol_pct_change = ((volume_sum - previous_volume) / previous_volume) * 100
+                                            vol_sign = '+' if vol_pct_change >= 0 else ''
+                                            vol_row.append(f"{formatted_vol} ({vol_sign}{vol_pct_change:.2f}%)")
+                                            vol_row_values.append(vol_pct_change)
+                                        else:
+                                            # First period with volume - no previous to compare
+                                            vol_row.append(formatted_vol)
+                                            vol_row_values.append(None)
+                                        previous_volume = volume_sum
+                                    else:
+                                        vol_row.append('-')
+                                        vol_row_values.append(None)
+                                else:
+                                    vol_row.append('-')
+                                    vol_row_values.append(None)
+                            except:
+                                vol_row.append('-')
+                                vol_row_values.append(None)
                     else:
                         pct_row.append('N/A')
                         pct_row_values.append(None)
