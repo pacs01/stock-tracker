@@ -11,8 +11,9 @@ A Python script to track and visualize stock performance over customizable time 
 - Accept both ticker symbols and ISIN codes (can be mixed)
 - Works with stocks, ETFs, and other securities
 - Optional benchmark comparison (displayed in grey as dashed line)
-- Milestone markers: mark specific points in time with vertical lines
-- Performance table: view percentage changes and trading volume at start, milestones, and end
+- Resolution-based analysis: define time intervals with vertical lines, heatmap, and table
+- Performance table: view percentage changes and trading volume for each period
+- Interactive heatmap: visualize trading volume changes with color-coded cells
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts
 - Display percentage change for each stock over the selected period
@@ -89,9 +90,14 @@ Use ISIN as benchmark:
 python stock_tracker.py AAPL MSFT --period 6mo --benchmark IE00B4BNMY34
 ```
 
-Mark specific milestones with vertical lines and performance table:
+Use monthly resolution with heatmap and performance table:
 ```bash
-python stock_tracker.py AAPL GOOGL --period 1y --milestones "3mo,6mo,9mo"
+python stock_tracker.py AAPL GOOGL --period 1y --resolution "1mo"
+```
+
+Use weekly resolution for detailed analysis:
+```bash
+python stock_tracker.py AAPL GOOGL --period 1y --resolution "1w"
 ```
 
 ### Command Line Options
@@ -100,7 +106,7 @@ python stock_tracker.py AAPL GOOGL --period 1y --milestones "3mo,6mo,9mo"
 - `-p, --period`: Time period for the chart (default: 1mo)
 - `-t, --title`: Custom chart title (optional)
 - `-b, --benchmark`: Benchmark ticker or ISIN to compare against (optional)
-- `-m, --milestones`: Comma-separated list of durations to mark (e.g., "1mo,3mo,6mo") (optional)
+- `-r, --resolution`: Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines, heatmap columns, and table columns (optional)
 
 ### Supported Time Periods
 
@@ -156,16 +162,20 @@ python stock_tracker.py AAPL GOOGL --period 1y --milestones "3mo,6mo,9mo"
 - Charts are interactive and can be zoomed/panned
 - Percentage change is displayed in the legend and printed to the console
 - Legend is automatically sorted by performance (best to worst)
-- Percentage values are color-coded: **green** for positive gains, **red** for negative losses (both in legend and milestone table)
+- Percentage values are color-coded: **green** for positive gains, **red** for negative losses (both in legend and performance table)
 - ISIN support: You can use 12-character ISIN codes (e.g., US0378331005 for Apple)
 - ISINs work for stocks, ETFs, and other securities available on Yahoo Finance
 - You can mix ticker symbols and ISINs in the same command
 - Benchmark: Use `--benchmark` to compare stocks against an index (e.g., ^GSPC for S&P 500, ^DJI for Dow Jones)
 - **Important**: When using benchmark tickers with `^`, you must quote them: `--benchmark "^GSPC"` (the `^` is a special shell character)
 - Benchmarks are displayed as grey dashed lines in the chart
-- Milestones: Use `--milestones` to mark specific durations with red dotted vertical lines
-- Milestone format: Use durations like "1mo,3mo,6mo" (days: 1d, weeks: 1w, months: 1mo, years: 1y)
-- When milestones are used, a performance table appears below the chart showing percentage changes and trading volume at start, each milestone, and end
+- Resolution: Use `--resolution` to set the grid column width (e.g., "1w" for weekly, "1mo" for monthly)
+- Resolution format: Use durations like "1d", "1w", "1mo" (days: 1d, weeks: 1w, months: 1mo, years: 1y)
+- When resolution is used, red dotted vertical lines mark each period boundary (except start and end)
+- A performance table appears below the chart showing percentage changes and trading volume for each period
+- Table columns are labeled with resolution pattern (e.g., "1mo×1", "1mo×2", "1mo×3", etc.)
 - Table structure: each stock has two rows (percentage change row + volume row) with the ticker cell spanning both
-- Volume is displayed in abbreviated format (K for thousands, M for millions, B for billions) in italic gray text
+- Volume is displayed as sum between periods in abbreviated format (K for thousands, M for millions, B for billions)
+- Heatmap colors: Red = volume decrease, Yellow = neutral, Green = volume increase (compared to previous period)
+- Hover over heatmap to see detailed information and highlight the corresponding stock line and table row
 - Data availability depends on the stock and time period selected

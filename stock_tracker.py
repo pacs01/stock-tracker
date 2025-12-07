@@ -221,7 +221,7 @@ def fetch_stock_data(identifiers, start_date=None, end_date=None, period='1mo'):
     return stock_data
 
 
-def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, milestone_dates=None, milestone_labels=None):
+def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, resolution_dates=None, resolution_labels=None):
     """
     Create a chart with normalized stock performance over time.
     All stocks start at 0% and show relative percentage change.
@@ -230,15 +230,15 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         stock_data: Dictionary mapping ticker to DataFrame
         title: Chart title
         benchmark_data: Optional tuple of (benchmark_ticker, benchmark_df)
-        milestone_dates: Optional list of dates to mark with vertical lines
-        milestone_labels: Optional list of labels for the milestones
+        resolution_dates: Optional list of dates for vertical lines, heatmap grid columns, and table columns
+        resolution_labels: Optional list of labels for the resolution periods
     """
     if not stock_data:
         print("No stock data to plot", file=sys.stderr)
         return
 
     # Adjust figure size if we need space for a table
-    if milestone_dates:
+    if resolution_dates:
         fig, (ax, table_ax) = plt.subplots(2, 1, figsize=(12, 8),
                                             gridspec_kw={'height_ratios': [3, 1]})
         table_ax.axis('off')
@@ -316,19 +316,17 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             'original_alpha': line.get_alpha() if line.get_alpha() is not None else 1.0
         }
 
-    # Draw heatmap if milestones are provided (after plotting lines to get correct y-axis)
-    if milestone_dates:
+    # Draw heatmap if resolution is provided (after plotting lines to get correct y-axis)
+    if resolution_dates:
         from matplotlib.patches import Rectangle
         from matplotlib.colors import Normalize
 
-        # Collect all milestone dates including start and end
-        all_milestone_dates = [items_with_pct[0]['df'].index[0]] + milestone_dates + [items_with_pct[0]['df'].index[-1]]
+        # Use resolution_dates for everything
+        heatmap_dates = resolution_dates
+        heatmap_labels = resolution_labels
 
-        # Create labels for all milestone dates
-        all_milestone_labels = ['Start'] + (milestone_labels if milestone_labels else [f'M{i+1}' for i in range(len(milestone_dates))]) + ['End']
-
-        # Collect volume data for heatmap (sum between milestones)
-        volume_matrix = []  # Sum of volumes between milestones
+        # Collect volume data for heatmap (sum between resolution periods)
+        volume_matrix = []  # Sum of volumes between periods
         volume_pct_matrix = []  # Percentage changes
         max_volume_pct = 0
         for item in items_with_pct:
@@ -337,19 +335,19 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             volume_pcts = []
             previous_volume = None
 
-            # Calculate sum of volumes between consecutive milestone dates
-            for i in range(len(all_milestone_dates)):
+            # Calculate sum of volumes between consecutive heatmap dates
+            for i in range(len(heatmap_dates)):
                 if i == 0:
-                    # First milestone (Start) - no period before it
+                    # First period (Start) - no period before it
                     volumes.append(0)
                     volume_pcts.append(None)
                 else:
-                    # Sum volumes from previous milestone to current milestone
-                    start_date = all_milestone_dates[i-1]
-                    end_date = all_milestone_dates[i]
+                    # Sum volumes from previous date to current date
+                    start_date = heatmap_dates[i-1]
+                    end_date = heatmap_dates[i]
 
                     try:
-                        # Filter dataframe for the period between milestones
+                        # Filter dataframe for the period between dates
                         mask = (df.index >= start_date) & (df.index <= end_date)
                         period_df = df.loc[mask]
 
@@ -396,29 +394,29 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             # Store rectangle information for hover detection
             heatmap_rects = []
 
-            # Draw rectangles for each stock and milestone period
+            # Draw rectangles for each stock and heatmap period
             # Skip the first period (index 0) and start from index 1
             for stock_idx in range(num_stocks):
                 item = items_with_pct[stock_idx]
                 df = item['df']
                 start_price = item['start_price']
 
-                for period_idx in range(1, len(all_milestone_dates)):
+                for period_idx in range(1, len(heatmap_dates)):
                     # Get volume data for this stock at this period
                     volume = volume_matrix[stock_idx][period_idx]
                     volume_pct_change = volume_pct_matrix[stock_idx][period_idx]
 
-                    # Calculate performance percentage at this milestone
-                    milestone_date = all_milestone_dates[period_idx]
+                    # Calculate performance percentage at this date
+                    period_date = heatmap_dates[period_idx]
                     try:
-                        idx = df.index.get_indexer([milestone_date], method='nearest')[0]
+                        idx = df.index.get_indexer([period_date], method='nearest')[0]
                         if idx >= 0 and idx < len(df):
-                            price_at_milestone = df['Close'].iloc[idx]
-                            pct_at_milestone = ((price_at_milestone - start_price) / start_price) * 100
+                            price_at_date = df['Close'].iloc[idx]
+                            pct_at_date = ((price_at_date - start_price) / start_price) * 100
                         else:
-                            pct_at_milestone = None
+                            pct_at_date = None
                     except:
-                        pct_at_milestone = None
+                        pct_at_date = None
 
                     # Get color based on volume percentage change
                     if volume_pct_change is not None:
@@ -428,9 +426,9 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                         color = cmap(norm(0))
 
                     # Calculate rectangle position
-                    # Rectangle spans from previous milestone to current one
-                    x_start = all_milestone_dates[period_idx - 1]
-                    x_width = all_milestone_dates[period_idx] - all_milestone_dates[period_idx - 1]
+                    # Rectangle spans from previous date to current date
+                    x_start = heatmap_dates[period_idx - 1]
+                    x_width = heatmap_dates[period_idx] - heatmap_dates[period_idx - 1]
 
                     # Y position - reverse order to match legend (top to bottom)
                     # Legend shows items from top to bottom (best performer first)
@@ -453,8 +451,8 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                         'volume': volume,
                         'volume_pct': volume_pct_change,
                         'ticker': items_with_pct[stock_idx]['ticker'],
-                        'milestone_label': all_milestone_labels[period_idx],
-                        'performance_pct': pct_at_milestone
+                        'period_label': heatmap_labels[period_idx],
+                        'performance_pct': pct_at_date
                     })
 
             # Restore the y-axis limits to prevent autoscaling
@@ -569,7 +567,7 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                                 # Color based on volume percentage change (matching heatmap)
                                 volume_color = 'green' if volume_pct >= 0 else 'red'
                             else:
-                                # First milestone has no previous, show just absolute value in black
+                                # First period has no previous, show just absolute value in black
                                 volume_color = 'black'
 
                             # Format performance percentage and determine color
@@ -593,8 +591,8 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                             y_pos = event.ydata + 0.05 * y_range
                             line_spacing = 0.05 * y_range
 
-                            # Line 1: Ticker and milestone (bold, black)
-                            line1_text = f"{rect_info['ticker']} ({rect_info['milestone_label']})"
+                            # Line 1: Ticker and period (bold, black)
+                            line1_text = f"{rect_info['ticker']} ({rect_info['period_label']})"
                             annot_line1.set_position((x_pos, y_pos))
                             annot_line1.set_text(line1_text)
                             annot_line1.set_color('black')
@@ -667,16 +665,17 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     ax.grid(True, alpha=0.3, zorder=1)
     plt.xticks(rotation=45)
 
-    # Draw milestone markers and create performance table
-    if milestone_dates:
-        # Draw vertical lines at milestone dates
-        for i, milestone_date in enumerate(milestone_dates):
-            ax.axvline(x=milestone_date, color='red', linestyle=':', linewidth=1, alpha=0.5, zorder=3)
+    # Draw vertical lines and create performance table
+    if resolution_dates:
+        # Draw vertical lines at resolution dates (skip first and last to avoid clutter at edges)
+        for i, res_date in enumerate(resolution_dates):
+            if i > 0 and i < len(resolution_dates) - 1:  # Skip Start and End
+                ax.axvline(x=res_date, color='red', linestyle=':', linewidth=1, alpha=0.5, zorder=3)
 
-        # Collect performance data at milestones
-        # Include start date (0%) and end date
-        all_dates = [items_with_pct[0]['df'].index[0]] + milestone_dates + [items_with_pct[0]['df'].index[-1]]
-        all_labels = ['Start'] + (milestone_labels if milestone_labels else [f'M{i+1}' for i in range(len(milestone_dates))]) + ['End']
+        # Collect performance data at resolution dates
+        # Skip the first date (Start) for the table
+        all_dates = resolution_dates[1:]  # Skip first (Start)
+        all_labels = resolution_labels[1:]  # Skip first label
 
         # Build table data (transposed: rows = tickers, columns = dates)
         # Each ticker gets TWO rows: one for percentage, one for volume
@@ -685,7 +684,7 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         pct_values = []
         row_types = []  # 'header', 'ticker', 'pct', 'vol'
 
-        # Header row: ['Ticker', 'Start\n2024-01-01', '3mo\n2024-04-01', ...]
+        # Header row: ['Ticker', '1mo×1\n2024-02-01', '1mo×2\n2024-03-01', ...]
         header_row = ['Ticker'] + [f"{label}\n{date.strftime('%Y-%m-%d')}" for label, date in zip(all_labels, all_dates)]
         table_data.append(header_row)
         pct_values.append([None] * len(header_row))
@@ -720,41 +719,42 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                         pct_row.append(f"{sign}{pct_at_date:.2f}%")
                         pct_row_values.append(pct_at_date)
 
-                        # Volume row - show sum of volumes between milestones
+                        # Volume row - show sum of volumes between periods
+                        # Since all_dates skips Start, calculate the previous date from resolution_dates
                         if date_idx == 0:
-                            # First date (Start) - no period before it
-                            vol_row.append('-')
-                            vol_row_values.append(None)
+                            # First table column: from Start (resolution_dates[0]) to first date
+                            prev_date = resolution_dates[0]
                         else:
                             # Sum volumes from previous date to current date
                             prev_date = all_dates[date_idx - 1]
-                            try:
-                                mask = (df.index >= prev_date) & (df.index <= date)
-                                period_df = df.loc[mask]
 
-                                if 'Volume' in period_df.columns and len(period_df) > 0:
-                                    volume_sum = period_df['Volume'].sum()
-                                    if pd.notna(volume_sum) and volume_sum > 0:
-                                        formatted_vol = format_volume(volume_sum)
-                                        if previous_volume is not None and previous_volume > 0:
-                                            vol_pct_change = ((volume_sum - previous_volume) / previous_volume) * 100
-                                            vol_sign = '+' if vol_pct_change >= 0 else ''
-                                            vol_row.append(f"{formatted_vol} ({vol_sign}{vol_pct_change:.2f}%)")
-                                            vol_row_values.append(vol_pct_change)
-                                        else:
-                                            # First period with volume - no previous to compare
-                                            vol_row.append(formatted_vol)
-                                            vol_row_values.append(None)
-                                        previous_volume = volume_sum
+                        try:
+                            mask = (df.index >= prev_date) & (df.index <= date)
+                            period_df = df.loc[mask]
+
+                            if 'Volume' in period_df.columns and len(period_df) > 0:
+                                volume_sum = period_df['Volume'].sum()
+                                if pd.notna(volume_sum) and volume_sum > 0:
+                                    formatted_vol = format_volume(volume_sum)
+                                    if previous_volume is not None and previous_volume > 0:
+                                        vol_pct_change = ((volume_sum - previous_volume) / previous_volume) * 100
+                                        vol_sign = '+' if vol_pct_change >= 0 else ''
+                                        vol_row.append(f"{formatted_vol} ({vol_sign}{vol_pct_change:.2f}%)")
+                                        vol_row_values.append(vol_pct_change)
                                     else:
-                                        vol_row.append('-')
+                                        # First period with volume - no previous to compare
+                                        vol_row.append(formatted_vol)
                                         vol_row_values.append(None)
+                                    previous_volume = volume_sum
                                 else:
                                     vol_row.append('-')
                                     vol_row_values.append(None)
-                            except:
+                            else:
                                 vol_row.append('-')
                                 vol_row_values.append(None)
+                        except:
+                            vol_row.append('-')
+                            vol_row_values.append(None)
                     else:
                         pct_row.append('N/A')
                         pct_row_values.append(None)
@@ -868,17 +868,16 @@ Examples:
   %(prog)s AAPL IE00B4BNMY34 --period 6mo  # Mix tickers and ISINs
   %(prog)s TSLA RIVN --period 1y --benchmark "^GSPC"  # Compare with S&P 500
   %(prog)s AAPL MSFT --period 6mo --benchmark "^DJI"  # Compare with Dow Jones
-  %(prog)s AAPL GOOGL --period 1y --milestones "3mo,6mo,9mo"  # Mark milestones with table
+  %(prog)s AAPL GOOGL --period 1y --resolution "1mo"  # Monthly resolution with heatmap and table
+  %(prog)s AAPL GOOGL --period 1y --resolution "1w"  # Weekly resolution for detailed analysis
 
 Period formats:
   - Relative: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max
   - Date range: YYYY-MM-DD:YYYY-MM-DD
 
-Milestone formats:
-  - Days: 1d, 5d, 10d, 30d
-  - Weeks: 1w, 2w, 4w
-  - Months: 1mo, 3mo, 6mo
-  - Years: 1y, 2y
+Resolution formats:
+  - Single duration: 1d, 1w, 1mo, etc.
+  - Defines uniform column width for heatmap, vertical lines, and table
         """
     )
 
@@ -905,8 +904,8 @@ Milestone formats:
     )
 
     parser.add_argument(
-        '-m', '--milestones',
-        help='Comma-separated list of durations to mark (e.g., "1mo,3mo,6mo") - shows vertical lines and performance table'
+        '-r', '--resolution',
+        help='Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines, heatmap columns, and table columns'
     )
 
     args = parser.parse_args()
@@ -962,44 +961,45 @@ Milestone formats:
         else:
             print(f"Warning: Could not fetch benchmark data for {args.benchmark}", file=sys.stderr)
 
-    # Parse milestones if specified
-    milestone_dates = None
-    milestone_labels = None
-    if args.milestones:
+    # Parse resolution if specified
+    resolution_dates = None
+    resolution_labels = None
+    if args.resolution:
         try:
             # Get the start date from the first stock's data
             first_stock_df = list(stock_data.values())[0]
             data_start_date = first_stock_df.index[0]
+            data_end_date = first_stock_df.index[-1]
 
-            # Parse milestone durations
-            milestone_strs = [m.strip() for m in args.milestones.split(',')]
-            milestone_dates = []
-            milestone_labels = []
+            # Parse resolution duration
+            resolution_duration = parse_duration(args.resolution)
+            resolution_dates = []
+            resolution_labels = []
 
-            for milestone_str in milestone_strs:
-                duration = parse_duration(milestone_str)
-                milestone_date = data_start_date + duration
+            # Generate dates from start to end with resolution intervals
+            current_date = data_start_date
+            period_num = 0
+            while current_date <= data_end_date:
+                resolution_dates.append(current_date)
+                resolution_labels.append(f"{args.resolution}×{period_num}")
+                current_date = current_date + resolution_duration
+                period_num += 1
 
-                # Make sure milestone is within the data range
-                if milestone_date <= first_stock_df.index[-1]:
-                    milestone_dates.append(milestone_date)
-                    milestone_labels.append(milestone_str)
-                else:
-                    print(f"Warning: Milestone '{milestone_str}' is beyond the data range, skipping", file=sys.stderr)
+            # Add end date if not already included
+            if resolution_dates[-1] < data_end_date:
+                resolution_dates.append(data_end_date)
+                resolution_labels.append(f"{args.resolution}×{period_num}")
 
-            if not milestone_dates:
-                print("Warning: No valid milestones within data range", file=sys.stderr)
-                milestone_dates = None
-                milestone_labels = None
+            print(f"Resolution: {args.resolution} ({len(resolution_dates)-1} periods)")
 
         except ValueError as e:
-            print(f"Error parsing milestones: {e}", file=sys.stderr)
-            milestone_dates = None
-            milestone_labels = None
+            print(f"Error parsing resolution: {e}", file=sys.stderr)
+            resolution_dates = None
+            resolution_labels = None
 
     # Plot the data
     plot_stock_data(stock_data, title=title, benchmark_data=benchmark_data,
-                   milestone_dates=milestone_dates, milestone_labels=milestone_labels)
+                   resolution_dates=resolution_dates, resolution_labels=resolution_labels)
 
 
 if __name__ == '__main__':
