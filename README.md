@@ -6,6 +6,8 @@ A Python script to track and visualize stock prices over customizable time perio
 
 - Fetch real-time and historical stock data
 - Support for multiple stocks on a single chart
+- Accept both ticker symbols and ISIN codes (can be mixed)
+- Works with stocks, ETFs, and other securities
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts
 - Display percentage change for each stock over the selected period
@@ -60,9 +62,19 @@ Track multiple stocks with a custom title:
 python stock_tracker.py GOOGL AMZN --period 3mo --title "Tech Giants Q4 2024"
 ```
 
+Use ISIN codes (works for stocks and ETFs):
+```bash
+python stock_tracker.py US0378331005 --period 1y
+```
+
+Mix tickers and ISINs:
+```bash
+python stock_tracker.py AAPL IE00B4BNMY34 --period 6mo
+```
+
 ### Command Line Options
 
-- `tickers`: One or more stock ticker symbols (required)
+- `tickers`: One or more stock ticker symbols or ISINs (required) - can be mixed
 - `-p, --period`: Time period for the chart (default: 1mo)
 - `-t, --title`: Custom chart title (optional)
 
@@ -108,4 +120,7 @@ python stock_tracker.py GOOGL AMZN --period 3mo --title "Tech Giants Q4 2024"
 - The script displays closing prices by default
 - Charts are interactive and can be zoomed/panned
 - Percentage change is displayed in the legend and printed to the console
+- ISIN support: You can use 12-character ISIN codes (e.g., US0378331005 for Apple)
+- ISINs work for stocks, ETFs, and other securities available on Yahoo Finance
+- You can mix ticker symbols and ISINs in the same command
 - Data availability depends on the stock and time period selected
