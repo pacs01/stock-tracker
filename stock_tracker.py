@@ -282,6 +282,9 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     # Sort by percentage change descending
     items_with_pct.sort(key=lambda x: x['pct_change'], reverse=True)
 
+    # Store line objects for highlighting
+    line_objects = {}
+
     # Plot all items with normalized data
     for item in items_with_pct:
         ticker = item['ticker']
@@ -300,11 +303,18 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
 
         # Plot with grey color for benchmark, default colors for others
         if is_benchmark:
-            ax.plot(df.index, normalized_data, label=label, linewidth=2, color='grey', linestyle='--', alpha=0.7, zorder=2)
+            line, = ax.plot(df.index, normalized_data, label=label, linewidth=2, color='grey', linestyle='--', alpha=0.7, zorder=2)
             print(f"*{ticker} (benchmark): {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
         else:
-            ax.plot(df.index, normalized_data, label=label, linewidth=2, zorder=2)
+            line, = ax.plot(df.index, normalized_data, label=label, linewidth=2, zorder=2)
             print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
+
+        # Store line object and original properties for highlighting
+        line_objects[ticker] = {
+            'line': line,
+            'original_linewidth': line.get_linewidth(),
+            'original_alpha': line.get_alpha() if line.get_alpha() is not None else 1.0
+        }
 
     # Draw heatmap if milestones are provided (after plotting lines to get correct y-axis)
     if milestone_dates:
@@ -459,6 +469,14 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                                  bbox=dict(boxstyle='round,pad=0.5', facecolor='white',
                                           edgecolor='none', alpha=0.9))
 
+            # Create highlight rectangle for heatmap row
+            highlight_rect = Rectangle((0, 0), 1, 1, facecolor='white', alpha=0.15,
+                                      edgecolor='black', linewidth=2, zorder=1, visible=False)
+            ax.add_patch(highlight_rect)
+
+            # Track current highlighted ticker
+            current_highlighted_ticker = [None]  # Use list to allow modification in nested function
+
             # Mouse hover event handler
             def on_hover(event):
                 if event.inaxes == ax and event.xdata is not None and event.ydata is not None:
@@ -477,6 +495,35 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                         if (x_start_num <= x_mouse <= x_end_num and
                             rect_info['y_start'] <= y_mouse <= rect_info['y_end']):
                             # Mouse is over this rectangle
+                            ticker = rect_info['ticker']
+
+                            # Highlight the heatmap row and graph line
+                            if current_highlighted_ticker[0] != ticker:
+                                # Reset previous highlighting
+                                if current_highlighted_ticker[0] is not None:
+                                    prev_ticker = current_highlighted_ticker[0]
+                                    if prev_ticker in line_objects:
+                                        prev_line = line_objects[prev_ticker]['line']
+                                        prev_line.set_linewidth(line_objects[prev_ticker]['original_linewidth'])
+                                        prev_line.set_alpha(line_objects[prev_ticker]['original_alpha'])
+
+                                # Get the y-range for this stock's row
+                                xlim = ax.get_xlim()
+                                full_x_width = xlim[1] - xlim[0]
+
+                                # Position and size the highlight rectangle
+                                highlight_rect.set_bounds(xlim[0], rect_info['y_start'],
+                                                        full_x_width, rect_info['y_end'] - rect_info['y_start'])
+                                highlight_rect.set_visible(True)
+
+                                # Highlight the corresponding line
+                                if ticker in line_objects:
+                                    line = line_objects[ticker]['line']
+                                    line.set_linewidth(4)  # Make line thicker
+                                    line.set_alpha(1.0)  # Make line fully opaque
+                                    line.set_zorder(5)  # Bring to front
+
+                                current_highlighted_ticker[0] = ticker
                             # Format volume with percentage change (like in the table)
                             volume = rect_info['volume']
                             volume_pct = rect_info['volume_pct']
@@ -541,6 +588,18 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                     annot_line1.set_visible(False)
                     annot_line2.set_visible(False)
                     annot_line3.set_visible(False)
+
+                    # Reset highlighting
+                    highlight_rect.set_visible(False)
+                    if current_highlighted_ticker[0] is not None:
+                        ticker = current_highlighted_ticker[0]
+                        if ticker in line_objects:
+                            line = line_objects[ticker]['line']
+                            line.set_linewidth(line_objects[ticker]['original_linewidth'])
+                            line.set_alpha(line_objects[ticker]['original_alpha'])
+                            line.set_zorder(2)  # Reset to original zorder
+                        current_highlighted_ticker[0] = None
+
                     fig.canvas.draw_idle()
 
             # Connect the hover event
