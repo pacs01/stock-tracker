@@ -147,40 +147,81 @@ def fetch_stock_data(identifiers, start_date=None, end_date=None, period='1mo'):
     return stock_data
 
 
-def plot_stock_data(stock_data, title="Stock Prices"):
+def plot_stock_data(stock_data, title="Stock Prices", benchmark_data=None):
     """
     Create a chart with stock prices over time.
 
     Args:
         stock_data: Dictionary mapping ticker to DataFrame
         title: Chart title
+        benchmark_data: Optional tuple of (benchmark_ticker, benchmark_df)
     """
     if not stock_data:
         print("No stock data to plot", file=sys.stderr)
         return
 
-    plt.figure(figsize=(12, 6))
+    fig, ax = plt.subplots(figsize=(12, 6))
+
+    # Calculate percentage changes for all items
+    items_with_pct = []
 
     for ticker, df in stock_data.items():
-        # Calculate percentage change
         start_price = df['Close'].iloc[0]
         end_price = df['Close'].iloc[-1]
         pct_change = ((end_price - start_price) / start_price) * 100
+        items_with_pct.append({
+            'ticker': ticker,
+            'df': df,
+            'pct_change': pct_change,
+            'start_price': start_price,
+            'end_price': end_price,
+            'is_benchmark': False
+        })
+
+    # Add benchmark if provided
+    if benchmark_data:
+        benchmark_ticker, benchmark_df = benchmark_data
+        start_price = benchmark_df['Close'].iloc[0]
+        end_price = benchmark_df['Close'].iloc[-1]
+        pct_change = ((end_price - start_price) / start_price) * 100
+        items_with_pct.append({
+            'ticker': benchmark_ticker,
+            'df': benchmark_df,
+            'pct_change': pct_change,
+            'start_price': start_price,
+            'end_price': end_price,
+            'is_benchmark': True
+        })
+
+    # Sort by percentage change descending
+    items_with_pct.sort(key=lambda x: x['pct_change'], reverse=True)
+
+    # Plot all items
+    for item in items_with_pct:
+        ticker = item['ticker']
+        df = item['df']
+        pct_change = item['pct_change']
+        start_price = item['start_price']
+        end_price = item['end_price']
+        is_benchmark = item['is_benchmark']
 
         # Format label with percentage change
         sign = '+' if pct_change >= 0 else ''
         label = f"{ticker} ({sign}{pct_change:.2f}%)"
 
-        plt.plot(df.index, df['Close'], label=label, linewidth=2)
+        # Plot with grey color for benchmark, default colors for others
+        if is_benchmark:
+            ax.plot(df.index, df['Close'], label=label, linewidth=2, color='grey', linestyle='--', alpha=0.7)
+            print(f"*{ticker} (benchmark): {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
+        else:
+            ax.plot(df.index, df['Close'], label=label, linewidth=2)
+            print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
 
-        # Print percentage change to console
-        print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
-
-    plt.xlabel('Date', fontsize=12)
-    plt.ylabel('Price (USD)', fontsize=12)
-    plt.title(title, fontsize=14, fontweight='bold')
-    plt.legend(loc='best')
-    plt.grid(True, alpha=0.3)
+    ax.set_xlabel('Date', fontsize=12)
+    ax.set_ylabel('Price (USD)', fontsize=12)
+    ax.set_title(title, fontsize=14, fontweight='bold')
+    ax.legend(loc='best')
+    ax.grid(True, alpha=0.3)
     plt.xticks(rotation=45)
     plt.tight_layout()
 
@@ -199,6 +240,8 @@ Examples:
   %(prog)s GOOGL AMZN --period 3mo
   %(prog)s US0378331005 --period 1y  # Using ISIN
   %(prog)s AAPL IE00B4BNMY34 --period 6mo  # Mix tickers and ISINs
+  %(prog)s TSLA RIVN --period 1y --benchmark "^GSPC"  # Compare with S&P 500
+  %(prog)s AAPL MSFT --period 6mo --benchmark "^DJI"  # Compare with Dow Jones
 
 Period formats:
   - Relative: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max
@@ -223,6 +266,11 @@ Period formats:
         help='Custom chart title'
     )
 
+    parser.add_argument(
+        '-b', '--benchmark',
+        help='Benchmark ticker symbol or ISIN to compare against (displayed as grey dashed line)'
+    )
+
     args = parser.parse_args()
 
     # Parse time period
@@ -243,6 +291,8 @@ Period formats:
             title = f"Stock Prices: {tickers_str} ({period_type})"
 
     print(f"Fetching stock data for: {', '.join(args.tickers)}")
+    if args.benchmark:
+        print(f"Benchmark: {args.benchmark}")
     print(f"Period: {args.period}\n")
 
     # Fetch stock data
@@ -257,8 +307,25 @@ Period formats:
         print("No stock data available to plot", file=sys.stderr)
         sys.exit(1)
 
+    # Fetch benchmark data if specified
+    benchmark_data = None
+    if args.benchmark:
+        benchmark_result = fetch_stock_data(
+            [args.benchmark],
+            start_date=start_date,
+            end_date=end_date,
+            period=period_type if period_type != 'custom' else '1d'
+        )
+        if benchmark_result:
+            # Get the first (and only) item from the dictionary
+            benchmark_ticker = list(benchmark_result.keys())[0]
+            benchmark_df = benchmark_result[benchmark_ticker]
+            benchmark_data = (benchmark_ticker, benchmark_df)
+        else:
+            print(f"Warning: Could not fetch benchmark data for {args.benchmark}", file=sys.stderr)
+
     # Plot the data
-    plot_stock_data(stock_data, title=title)
+    plot_stock_data(stock_data, title=title, benchmark_data=benchmark_data)
 
 
 if __name__ == '__main__':

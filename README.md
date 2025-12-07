@@ -8,9 +8,11 @@ A Python script to track and visualize stock prices over customizable time perio
 - Support for multiple stocks on a single chart
 - Accept both ticker symbols and ISIN codes (can be mixed)
 - Works with stocks, ETFs, and other securities
+- Optional benchmark comparison (displayed in grey as dashed line)
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts
 - Display percentage change for each stock over the selected period
+- Legend sorted by performance (percentage change descending)
 
 ## Installation
 
@@ -72,11 +74,22 @@ Mix tickers and ISINs:
 python stock_tracker.py AAPL IE00B4BNMY34 --period 6mo
 ```
 
+Compare stocks against a benchmark (note: quote the `^` character):
+```bash
+python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC"
+```
+
+Use ISIN as benchmark:
+```bash
+python stock_tracker.py AAPL MSFT --period 6mo --benchmark IE00B4BNMY34
+```
+
 ### Command Line Options
 
 - `tickers`: One or more stock ticker symbols or ISINs (required) - can be mixed
 - `-p, --period`: Time period for the chart (default: 1mo)
 - `-t, --title`: Custom chart title (optional)
+- `-b, --benchmark`: Benchmark ticker or ISIN to compare against (optional)
 
 ### Supported Time Periods
 
@@ -107,6 +120,16 @@ python stock_tracker.py AAPL IE00B4BNMY34 --period 6mo
 - META - Meta Platforms, Inc.
 - NVDA - NVIDIA Corporation
 
+## Popular Benchmark Tickers
+
+- ^GSPC - S&P 500 Index
+- ^DJI - Dow Jones Industrial Average
+- ^IXIC - NASDAQ Composite
+- ^RUT - Russell 2000 Index
+- ^FTSE - FTSE 100 Index
+- ^GDAXI - DAX Index (Germany)
+- ^N225 - Nikkei 225 (Japan)
+
 ## Requirements
 
 - Python 3.7+
@@ -120,7 +143,11 @@ python stock_tracker.py AAPL IE00B4BNMY34 --period 6mo
 - The script displays closing prices by default
 - Charts are interactive and can be zoomed/panned
 - Percentage change is displayed in the legend and printed to the console
+- Legend is automatically sorted by performance (best to worst)
 - ISIN support: You can use 12-character ISIN codes (e.g., US0378331005 for Apple)
 - ISINs work for stocks, ETFs, and other securities available on Yahoo Finance
 - You can mix ticker symbols and ISINs in the same command
+- Benchmark: Use `--benchmark` to compare stocks against an index (e.g., ^GSPC for S&P 500, ^DJI for Dow Jones)
+- **Important**: When using benchmark tickers with `^`, you must quote them: `--benchmark "^GSPC"` (the `^` is a special shell character)
+- Benchmarks are displayed as grey dashed lines in the chart
 - Data availability depends on the stock and time period selected
