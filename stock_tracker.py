@@ -96,6 +96,26 @@ def parse_duration(duration_str):
     raise ValueError(f"Invalid duration '{duration_str}'. Use formats like: 1d, 1w, 1mo, 1y")
 
 
+def format_volume(volume):
+    """
+    Format volume with K, M, B abbreviations.
+
+    Args:
+        volume: Volume number
+
+    Returns:
+        str: Formatted volume string
+    """
+    if volume >= 1_000_000_000:
+        return f"{volume / 1_000_000_000:.1f}B"
+    elif volume >= 1_000_000:
+        return f"{volume / 1_000_000:.1f}M"
+    elif volume >= 1_000:
+        return f"{volume / 1_000:.1f}K"
+    else:
+        return f"{int(volume)}"
+
+
 def is_isin(identifier):
     """
     Check if the identifier looks like an ISIN.
@@ -312,25 +332,35 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         all_labels = ['Start'] + (milestone_labels if milestone_labels else [f'M{i+1}' for i in range(len(milestone_dates))]) + ['End']
 
         # Build table data (transposed: rows = tickers, columns = dates)
+        # Each ticker gets TWO rows: one for percentage, one for volume
         table_data = []
-        # Track percentage values for coloring
+        # Track percentage values for coloring and row types
         pct_values = []
+        row_types = []  # 'header', 'ticker', 'pct', 'vol'
 
         # Header row: ['Ticker', 'Start\n2024-01-01', '3mo\n2024-04-01', ...]
         header_row = ['Ticker'] + [f"{label}\n{date.strftime('%Y-%m-%d')}" for label, date in zip(all_labels, all_dates)]
         table_data.append(header_row)
-        pct_values.append([None] * len(header_row))  # No values for header
+        pct_values.append([None] * len(header_row))
+        row_types.append('header')
 
-        # Data rows: one per ticker
+        # Data rows: two rows per ticker (percentage + volume)
         for item in items_with_pct:
             ticker = item['ticker']
             df = item['df']
             start_price = item['start_price']
+            is_benchmark = item['is_benchmark']
 
-            row = [ticker]
-            row_pct_values = [None]  # None for ticker column
+            # Add (benchmark) suffix for benchmark in table
+            ticker_label = f"{ticker}\n(benchmark)" if is_benchmark else ticker
 
-            for date in all_dates:
+            pct_row = [ticker_label]
+            vol_row = ['']  # Empty for merged appearance
+            pct_row_values = [None]
+            vol_row_values = [None]
+            previous_volume = None
+
+            for date_idx, date in enumerate(all_dates):
                 # Find closest date in the dataframe
                 try:
                     idx = df.index.get_indexer([date], method='nearest')[0]
@@ -338,17 +368,50 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                         price_at_date = df['Close'].iloc[idx]
                         pct_at_date = ((price_at_date - start_price) / start_price) * 100
                         sign = '+' if pct_at_date >= 0 else ''
-                        row.append(f"{sign}{pct_at_date:.2f}%")
-                        row_pct_values.append(pct_at_date)
-                    else:
-                        row.append('N/A')
-                        row_pct_values.append(None)
-                except:
-                    row.append('N/A')
-                    row_pct_values.append(None)
 
-            table_data.append(row)
-            pct_values.append(row_pct_values)
+                        # Percentage row
+                        pct_row.append(f"{sign}{pct_at_date:.2f}%")
+                        pct_row_values.append(pct_at_date)
+
+                        # Volume row - show absolute value with percentage change from previous milestone
+                        if 'Volume' in df.columns:
+                            volume_at_date = df['Volume'].iloc[idx]
+                            if pd.notna(volume_at_date) and volume_at_date > 0:
+                                formatted_vol = format_volume(volume_at_date)
+                                if previous_volume is not None and previous_volume > 0:
+                                    vol_pct_change = ((volume_at_date - previous_volume) / previous_volume) * 100
+                                    vol_sign = '+' if vol_pct_change >= 0 else ''
+                                    vol_row.append(f"{formatted_vol} ({vol_sign}{vol_pct_change:.2f}%)")
+                                    vol_row_values.append(vol_pct_change)
+                                else:
+                                    # First milestone - no previous to compare
+                                    vol_row.append(formatted_vol)
+                                    vol_row_values.append(None)
+                                previous_volume = volume_at_date
+                            else:
+                                vol_row.append('-')
+                                vol_row_values.append(None)
+                        else:
+                            vol_row.append('-')
+                            vol_row_values.append(None)
+                    else:
+                        pct_row.append('N/A')
+                        pct_row_values.append(None)
+                        vol_row.append('N/A')
+                        vol_row_values.append(None)
+                except:
+                    pct_row.append('N/A')
+                    pct_row_values.append(None)
+                    vol_row.append('N/A')
+                    vol_row_values.append(None)
+
+            table_data.append(pct_row)
+            pct_values.append(pct_row_values)
+            row_types.append('pct')
+
+            table_data.append(vol_row)
+            pct_values.append(vol_row_values)
+            row_types.append('vol')
 
         # Create table
         num_cols = len(header_row)
@@ -356,26 +419,54 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                               colWidths=[0.12] + [0.88 / (num_cols - 1)] * (num_cols - 1))
         table.auto_set_font_size(False)
         table.set_fontsize(9)
-        table.scale(1, 2)
+        table.scale(1, 1.8)
 
         # Style header row
         for i in range(num_cols):
             table[(0, i)].set_facecolor('#40466e')
             table[(0, i)].set_text_props(weight='bold', color='white')
 
-        # Alternate row colors and color text based on values
+        # Style data rows
+        ticker_index = 0
         for i in range(1, len(table_data)):
-            for j in range(num_cols):
-                if i % 2 == 0:
-                    table[(i, j)].set_facecolor('#f0f0f0')
+            row_type = row_types[i]
 
-                # Color percentage values: green for positive, red for negative
-                if j > 0 and pct_values[i][j] is not None:  # Skip ticker column
+            # Determine background color (alternate per ticker pair)
+            if row_type == 'pct':
+                ticker_index += 1
+            bg_color = '#f0f0f0' if ticker_index % 2 == 0 else 'white'
+
+            for j in range(num_cols):
+                # Set background color
+                table[(i, j)].set_facecolor(bg_color)
+
+                # Style first column (ticker names and empty cells)
+                if j == 0:
+                    if row_type == 'pct':
+                        table[(i, j)].set_text_props(weight='bold', va='center')
+                        # Hide bottom edge to merge with volume cell below
+                        table[(i, j)].visible_edges = 'LTR'  # Left, Top, Right (no Bottom)
+                    elif row_type == 'vol':
+                        # Make empty cell blend with the ticker cell above
+                        table[(i, j)].set_text_props(fontsize=6, va='top')
+                        # Hide top edge to merge with ticker cell above
+                        table[(i, j)].visible_edges = 'LBR'  # Left, Bottom, Right (no Top)
+
+                # Color percentage values in pct rows
+                elif row_type == 'pct' and pct_values[i][j] is not None:
                     pct_val = pct_values[i][j]
                     if pct_val >= 0:
                         table[(i, j)].set_text_props(color='green', weight='bold')
                     else:
                         table[(i, j)].set_text_props(color='red', weight='bold')
+
+                # Color volume percentage values in vol rows
+                elif row_type == 'vol' and pct_values[i][j] is not None:
+                    vol_pct_val = pct_values[i][j]
+                    if vol_pct_val >= 0:
+                        table[(i, j)].set_text_props(color='green')
+                    else:
+                        table[(i, j)].set_text_props(color='red')
 
     plt.tight_layout()
 

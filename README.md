@@ -12,7 +12,7 @@ A Python script to track and visualize stock performance over customizable time 
 - Works with stocks, ETFs, and other securities
 - Optional benchmark comparison (displayed in grey as dashed line)
 - Milestone markers: mark specific points in time with vertical lines
-- Performance table: view percentage changes at start, milestones, and end
+- Performance table: view percentage changes and trading volume at start, milestones, and end
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts
 - Display percentage change for each stock over the selected period
@@ -165,5 +165,7 @@ python stock_tracker.py AAPL GOOGL --period 1y --milestones "3mo,6mo,9mo"
 - Benchmarks are displayed as grey dashed lines in the chart
 - Milestones: Use `--milestones` to mark specific durations with red dotted vertical lines
 - Milestone format: Use durations like "1mo,3mo,6mo" (days: 1d, weeks: 1w, months: 1mo, years: 1y)
-- When milestones are used, a performance table appears below the chart showing values at start, each milestone, and end
+- When milestones are used, a performance table appears below the chart showing percentage changes and trading volume at start, each milestone, and end
+- Table structure: each stock has two rows (percentage change row + volume row) with the ticker cell spanning both
+- Volume is displayed in abbreviated format (K for thousands, M for millions, B for billions) in italic gray text
 - Data availability depends on the stock and time period selected
