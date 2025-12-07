@@ -1,10 +1,12 @@
 # Stock Tracker
 
-A Python script to track and visualize stock prices over customizable time periods.
+A Python script to track and visualize stock performance over customizable time periods.
 
 ## Features
 
 - Fetch real-time and historical stock data
+- Normalized performance chart: all stocks start at 0% for easy comparison
+- Compare stocks with different price levels side-by-side
 - Support for multiple stocks on a single chart
 - Accept both ticker symbols and ISIN codes (can be mixed)
 - Works with stocks, ETFs, and other securities
@@ -140,7 +142,8 @@ python stock_tracker.py AAPL MSFT --period 6mo --benchmark IE00B4BNMY34
 ## Notes
 
 - Stock data is fetched from Yahoo Finance via the yfinance library
-- The script displays closing prices by default
+- The chart displays normalized performance: all stocks start at 0% and show relative percentage change over time
+- This normalization makes it easy to compare performance of stocks with vastly different price levels
 - Charts are interactive and can be zoomed/panned
 - Percentage change is displayed in the legend and printed to the console
 - Legend is automatically sorted by performance (best to worst)

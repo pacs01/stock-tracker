@@ -147,9 +147,10 @@ def fetch_stock_data(identifiers, start_date=None, end_date=None, period='1mo'):
     return stock_data
 
 
-def plot_stock_data(stock_data, title="Stock Prices", benchmark_data=None):
+def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None):
     """
-    Create a chart with stock prices over time.
+    Create a chart with normalized stock performance over time.
+    All stocks start at 0% and show relative percentage change.
 
     Args:
         stock_data: Dictionary mapping ticker to DataFrame
@@ -196,7 +197,7 @@ def plot_stock_data(stock_data, title="Stock Prices", benchmark_data=None):
     # Sort by percentage change descending
     items_with_pct.sort(key=lambda x: x['pct_change'], reverse=True)
 
-    # Plot all items
+    # Plot all items with normalized data
     for item in items_with_pct:
         ticker = item['ticker']
         df = item['df']
@@ -205,20 +206,23 @@ def plot_stock_data(stock_data, title="Stock Prices", benchmark_data=None):
         end_price = item['end_price']
         is_benchmark = item['is_benchmark']
 
+        # Normalize data: calculate percentage change from starting price for each data point
+        normalized_data = ((df['Close'] - start_price) / start_price) * 100
+
         # Format label with percentage change
         sign = '+' if pct_change >= 0 else ''
         label = f"{ticker} ({sign}{pct_change:.2f}%)"
 
         # Plot with grey color for benchmark, default colors for others
         if is_benchmark:
-            ax.plot(df.index, df['Close'], label=label, linewidth=2, color='grey', linestyle='--', alpha=0.7)
+            ax.plot(df.index, normalized_data, label=label, linewidth=2, color='grey', linestyle='--', alpha=0.7)
             print(f"*{ticker} (benchmark): {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
         else:
-            ax.plot(df.index, df['Close'], label=label, linewidth=2)
+            ax.plot(df.index, normalized_data, label=label, linewidth=2)
             print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
 
     ax.set_xlabel('Date', fontsize=12)
-    ax.set_ylabel('Price (USD)', fontsize=12)
+    ax.set_ylabel('Change (%)', fontsize=12)
     ax.set_title(title, fontsize=14, fontweight='bold')
     ax.legend(loc='best')
     ax.grid(True, alpha=0.3)
@@ -230,7 +234,7 @@ def plot_stock_data(stock_data, title="Stock Prices", benchmark_data=None):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Track and visualize stock prices over time',
+        description='Track and visualize stock performance over time (normalized to show relative percentage change)',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -286,9 +290,9 @@ Period formats:
     else:
         tickers_str = ', '.join(args.tickers)
         if period_type == 'custom':
-            title = f"Stock Prices: {tickers_str} ({start_date.date()} to {end_date.date()})"
+            title = f"Stock Performance: {tickers_str} ({start_date.date()} to {end_date.date()})"
         else:
-            title = f"Stock Prices: {tickers_str} ({period_type})"
+            title = f"Stock Performance: {tickers_str} ({period_type})"
 
     print(f"Fetching stock data for: {', '.join(args.tickers)}")
     if args.benchmark:
