@@ -306,7 +306,7 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     ax.set_xlabel('Date', fontsize=12)
     ax.set_ylabel('Change (%)', fontsize=12)
     ax.set_title(title, fontsize=14, fontweight='bold')
-    legend = ax.legend(loc='best')
+    legend = ax.legend(loc='upper left')
 
     # Colorize legend text based on percentage change
     for i, item in enumerate(items_with_pct):
