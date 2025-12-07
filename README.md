@@ -16,6 +16,7 @@ A Python script to track and visualize stock performance over customizable time 
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts
 - Display percentage change for each stock over the selected period
+- Color-coded performance: green for gains, red for losses (in legend and table)
 - Legend sorted by performance (percentage change descending)
 
 ## Installation
@@ -155,6 +156,7 @@ python stock_tracker.py AAPL GOOGL --period 1y --milestones "3mo,6mo,9mo"
 - Charts are interactive and can be zoomed/panned
 - Percentage change is displayed in the legend and printed to the console
 - Legend is automatically sorted by performance (best to worst)
+- Percentage values are color-coded: **green** for positive gains, **red** for negative losses (both in legend and milestone table)
 - ISIN support: You can use 12-character ISIN codes (e.g., US0378331005 for Apple)
 - ISINs work for stocks, ETFs, and other securities available on Yahoo Finance
 - You can mix ticker symbols and ISINs in the same command

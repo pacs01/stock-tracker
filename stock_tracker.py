@@ -286,7 +286,17 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     ax.set_xlabel('Date', fontsize=12)
     ax.set_ylabel('Change (%)', fontsize=12)
     ax.set_title(title, fontsize=14, fontweight='bold')
-    ax.legend(loc='best')
+    legend = ax.legend(loc='best')
+
+    # Colorize legend text based on percentage change
+    for i, item in enumerate(items_with_pct):
+        pct_change = item['pct_change']
+        legend_text = legend.get_texts()[i]
+        if pct_change >= 0:
+            legend_text.set_color('green')
+        else:
+            legend_text.set_color('red')
+
     ax.grid(True, alpha=0.3)
     plt.xticks(rotation=45)
 
@@ -303,10 +313,13 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
 
         # Build table data (transposed: rows = tickers, columns = dates)
         table_data = []
+        # Track percentage values for coloring
+        pct_values = []
 
         # Header row: ['Ticker', 'Start\n2024-01-01', '3mo\n2024-04-01', ...]
         header_row = ['Ticker'] + [f"{label}\n{date.strftime('%Y-%m-%d')}" for label, date in zip(all_labels, all_dates)]
         table_data.append(header_row)
+        pct_values.append([None] * len(header_row))  # No values for header
 
         # Data rows: one per ticker
         for item in items_with_pct:
@@ -315,6 +328,7 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             start_price = item['start_price']
 
             row = [ticker]
+            row_pct_values = [None]  # None for ticker column
 
             for date in all_dates:
                 # Find closest date in the dataframe
@@ -325,12 +339,16 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                         pct_at_date = ((price_at_date - start_price) / start_price) * 100
                         sign = '+' if pct_at_date >= 0 else ''
                         row.append(f"{sign}{pct_at_date:.2f}%")
+                        row_pct_values.append(pct_at_date)
                     else:
                         row.append('N/A')
+                        row_pct_values.append(None)
                 except:
                     row.append('N/A')
+                    row_pct_values.append(None)
 
             table_data.append(row)
+            pct_values.append(row_pct_values)
 
         # Create table
         num_cols = len(header_row)
@@ -345,11 +363,19 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             table[(0, i)].set_facecolor('#40466e')
             table[(0, i)].set_text_props(weight='bold', color='white')
 
-        # Alternate row colors
+        # Alternate row colors and color text based on values
         for i in range(1, len(table_data)):
             for j in range(num_cols):
                 if i % 2 == 0:
                     table[(i, j)].set_facecolor('#f0f0f0')
+
+                # Color percentage values: green for positive, red for negative
+                if j > 0 and pct_values[i][j] is not None:  # Skip ticker column
+                    pct_val = pct_values[i][j]
+                    if pct_val >= 0:
+                        table[(i, j)].set_text_props(color='green', weight='bold')
+                    else:
+                        table[(i, j)].set_text_props(color='red', weight='bold')
 
     plt.tight_layout()
 
