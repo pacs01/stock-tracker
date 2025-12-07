@@ -245,6 +245,9 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     else:
         fig, ax = plt.subplots(figsize=(12, 6))
 
+    # Make the main chart background transparent for heatmap
+    ax.patch.set_alpha(0)
+
     # Calculate percentage changes for all items
     items_with_pct = []
 
@@ -297,11 +300,251 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
 
         # Plot with grey color for benchmark, default colors for others
         if is_benchmark:
-            ax.plot(df.index, normalized_data, label=label, linewidth=2, color='grey', linestyle='--', alpha=0.7)
+            ax.plot(df.index, normalized_data, label=label, linewidth=2, color='grey', linestyle='--', alpha=0.7, zorder=2)
             print(f"*{ticker} (benchmark): {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
         else:
-            ax.plot(df.index, normalized_data, label=label, linewidth=2)
+            ax.plot(df.index, normalized_data, label=label, linewidth=2, zorder=2)
             print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
+
+    # Draw heatmap if milestones are provided (after plotting lines to get correct y-axis)
+    if milestone_dates:
+        from matplotlib.patches import Rectangle
+        from matplotlib.colors import Normalize
+
+        # Collect all milestone dates including start and end
+        all_milestone_dates = [items_with_pct[0]['df'].index[0]] + milestone_dates + [items_with_pct[0]['df'].index[-1]]
+
+        # Create labels for all milestone dates
+        all_milestone_labels = ['Start'] + (milestone_labels if milestone_labels else [f'M{i+1}' for i in range(len(milestone_dates))]) + ['End']
+
+        # Collect volume data for heatmap (both absolute and percentage change)
+        volume_matrix = []  # Absolute volumes
+        volume_pct_matrix = []  # Percentage changes
+        max_volume_pct = 0
+        for item in items_with_pct:
+            df = item['df']
+            volumes = []
+            volume_pcts = []
+            previous_volume = None
+
+            for date in all_milestone_dates:
+                try:
+                    idx = df.index.get_indexer([date], method='nearest')[0]
+                    if idx >= 0 and idx < len(df) and 'Volume' in df.columns:
+                        volume = df['Volume'].iloc[idx]
+                        if pd.notna(volume) and volume > 0:
+                            volumes.append(volume)
+
+                            # Calculate percentage change from previous
+                            if previous_volume is not None and previous_volume > 0:
+                                vol_pct_change = ((volume - previous_volume) / previous_volume) * 100
+                                volume_pcts.append(vol_pct_change)
+                                max_volume_pct = max(max_volume_pct, abs(vol_pct_change))
+                            else:
+                                volume_pcts.append(None)  # First milestone has no previous
+
+                            previous_volume = volume
+                        else:
+                            volumes.append(0)
+                            volume_pcts.append(None)
+                    else:
+                        volumes.append(0)
+                        volume_pcts.append(None)
+                except:
+                    volumes.append(0)
+                    volume_pcts.append(None)
+
+            volume_matrix.append(volumes)
+            volume_pct_matrix.append(volume_pcts)
+
+        # Normalize volume percentage changes for color mapping
+        if max_volume_pct > 0:
+            volume_pct_array = np.array(volume_pct_matrix)
+            # Use symmetric range around 0 for diverging colormap
+            norm = Normalize(vmin=-max_volume_pct, vmax=max_volume_pct)
+            cmap = plt.cm.RdYlGn  # Red for negative, Yellow for neutral, Green for positive
+
+            # Get actual y-axis limits from the plotted data
+            y_min, y_max = ax.get_ylim()
+
+            # Calculate the height per stock
+            num_stocks = len(items_with_pct)
+
+            # Store rectangle information for hover detection
+            heatmap_rects = []
+
+            # Draw rectangles for each stock and milestone period
+            # Skip the first period (index 0) and start from index 1
+            for stock_idx in range(num_stocks):
+                item = items_with_pct[stock_idx]
+                df = item['df']
+                start_price = item['start_price']
+
+                for period_idx in range(1, len(all_milestone_dates)):
+                    # Get volume data for this stock at this period
+                    volume = volume_matrix[stock_idx][period_idx]
+                    volume_pct_change = volume_pct_matrix[stock_idx][period_idx]
+
+                    # Calculate performance percentage at this milestone
+                    milestone_date = all_milestone_dates[period_idx]
+                    try:
+                        idx = df.index.get_indexer([milestone_date], method='nearest')[0]
+                        if idx >= 0 and idx < len(df):
+                            price_at_milestone = df['Close'].iloc[idx]
+                            pct_at_milestone = ((price_at_milestone - start_price) / start_price) * 100
+                        else:
+                            pct_at_milestone = None
+                    except:
+                        pct_at_milestone = None
+
+                    # Get color based on volume percentage change
+                    if volume_pct_change is not None:
+                        color = cmap(norm(volume_pct_change))
+                    else:
+                        # Default to neutral color if no percentage available
+                        color = cmap(norm(0))
+
+                    # Calculate rectangle position
+                    # Rectangle spans from previous milestone to current one
+                    x_start = all_milestone_dates[period_idx - 1]
+                    x_width = all_milestone_dates[period_idx] - all_milestone_dates[period_idx - 1]
+
+                    # Y position - reverse order to match legend (top to bottom)
+                    # Legend shows items from top to bottom (best performer first)
+                    # So stock_idx=0 should be at the top (y_max)
+                    y_height = (y_max - y_min) / num_stocks
+                    y_position = y_max - ((stock_idx + 1) * y_height)
+
+                    # Draw rectangle
+                    rect = Rectangle((x_start, y_position), x_width, y_height,
+                                   facecolor=color, alpha=0.3, zorder=0, edgecolor='none')
+                    ax.add_patch(rect)
+
+                    # Store rectangle info for hover
+                    heatmap_rects.append({
+                        'rect': rect,
+                        'x_start': x_start,
+                        'x_end': x_start + x_width,
+                        'y_start': y_position,
+                        'y_end': y_position + y_height,
+                        'volume': volume,
+                        'volume_pct': volume_pct_change,
+                        'ticker': items_with_pct[stock_idx]['ticker'],
+                        'milestone_label': all_milestone_labels[period_idx],
+                        'performance_pct': pct_at_milestone
+                    })
+
+            # Restore the y-axis limits to prevent autoscaling
+            ax.set_ylim(y_min, y_max)
+
+            # Add colorbar legend for heatmap
+            from matplotlib.cm import ScalarMappable
+            sm = ScalarMappable(cmap=cmap, norm=norm)
+            sm.set_array([])
+            cbar = plt.colorbar(sm, ax=ax, orientation='vertical', pad=0.02, aspect=30, shrink=0.8)
+            cbar.set_label('Volume Change (%)', rotation=270, labelpad=20, fontsize=10)
+
+            # Add hover annotation - use separate text elements for multi-color support
+            # Create text annotations for each line (so we can color them separately)
+            annot_line1 = ax.text(0, 0, "", fontsize=9, weight='bold',
+                                 ha='left', va='top', zorder=11, visible=False,
+                                 bbox=dict(boxstyle='round,pad=0.5', facecolor='white',
+                                          edgecolor='none', alpha=0.9))
+            annot_line2 = ax.text(0, 0, "", fontsize=9,
+                                 ha='left', va='top', zorder=11, visible=False,
+                                 bbox=dict(boxstyle='round,pad=0.5', facecolor='white',
+                                          edgecolor='none', alpha=0.9))
+            annot_line3 = ax.text(0, 0, "", fontsize=9,
+                                 ha='left', va='top', zorder=11, visible=False,
+                                 bbox=dict(boxstyle='round,pad=0.5', facecolor='white',
+                                          edgecolor='none', alpha=0.9))
+
+            # Mouse hover event handler
+            def on_hover(event):
+                if event.inaxes == ax and event.xdata is not None and event.ydata is not None:
+                    # Check if mouse is over any heatmap rectangle
+                    from matplotlib.dates import date2num
+
+                    # Convert mouse position to matplotlib date number
+                    x_mouse = event.xdata
+                    y_mouse = event.ydata
+
+                    for rect_info in heatmap_rects:
+                        # Convert datetime objects to matplotlib date numbers
+                        x_start_num = date2num(rect_info['x_start'])
+                        x_end_num = date2num(rect_info['x_end'])
+
+                        if (x_start_num <= x_mouse <= x_end_num and
+                            rect_info['y_start'] <= y_mouse <= rect_info['y_end']):
+                            # Mouse is over this rectangle
+                            # Format volume with percentage change (like in the table)
+                            volume = rect_info['volume']
+                            volume_pct = rect_info['volume_pct']
+
+                            volume_str = format_volume(volume)
+                            if volume_pct is not None:
+                                vol_sign = '+' if volume_pct >= 0 else ''
+                                volume_str = f"{volume_str} ({vol_sign}{volume_pct:.2f}%)"
+                                # Color based on volume percentage change (matching heatmap)
+                                volume_color = 'green' if volume_pct >= 0 else 'red'
+                            else:
+                                # First milestone has no previous, show just absolute value in black
+                                volume_color = 'black'
+
+                            # Format performance percentage and determine color
+                            perf_pct = rect_info['performance_pct']
+                            if perf_pct is not None:
+                                sign = '+' if perf_pct >= 0 else ''
+                                perf_str = f"{sign}{perf_pct:.2f}%"
+                                perf_color = 'green' if perf_pct >= 0 else 'red'
+                            else:
+                                perf_str = "N/A"
+                                perf_color = 'black'
+
+                            # Use data coordinates with offset
+                            # Calculate offset in data coordinates
+                            xlim = ax.get_xlim()
+                            ylim = ax.get_ylim()
+                            x_range = xlim[1] - xlim[0]
+                            y_range = ylim[1] - ylim[0]
+
+                            x_pos = event.xdata + 0.02 * x_range
+                            y_pos = event.ydata + 0.05 * y_range
+                            line_spacing = 0.05 * y_range
+
+                            # Line 1: Ticker and milestone (bold, black)
+                            line1_text = f"{rect_info['ticker']} ({rect_info['milestone_label']})"
+                            annot_line1.set_position((x_pos, y_pos))
+                            annot_line1.set_text(line1_text)
+                            annot_line1.set_color('black')
+                            annot_line1.set_visible(True)
+
+                            # Line 2: Performance (colored red/green)
+                            line2_text = f"Performance: {perf_str}"
+                            annot_line2.set_position((x_pos, y_pos - line_spacing))
+                            annot_line2.set_text(line2_text)
+                            annot_line2.set_color(perf_color)
+                            annot_line2.set_visible(True)
+
+                            # Line 3: Volume (colored based on volume change)
+                            line3_text = f"Volume: {volume_str}"
+                            annot_line3.set_position((x_pos, y_pos - 2*line_spacing))
+                            annot_line3.set_text(line3_text)
+                            annot_line3.set_color(volume_color)
+                            annot_line3.set_visible(True)
+
+                            fig.canvas.draw_idle()
+                            return
+
+                # Mouse not over any rectangle
+                if annot_line1.get_visible():
+                    annot_line1.set_visible(False)
+                    annot_line2.set_visible(False)
+                    annot_line3.set_visible(False)
+                    fig.canvas.draw_idle()
+
+            # Connect the hover event
+            fig.canvas.mpl_connect("motion_notify_event", on_hover)
 
     ax.set_xlabel('Date', fontsize=12)
     ax.set_ylabel('Change (%)', fontsize=12)
@@ -317,14 +560,14 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         else:
             legend_text.set_color('red')
 
-    ax.grid(True, alpha=0.3)
+    ax.grid(True, alpha=0.3, zorder=1)
     plt.xticks(rotation=45)
 
     # Draw milestone markers and create performance table
     if milestone_dates:
         # Draw vertical lines at milestone dates
         for i, milestone_date in enumerate(milestone_dates):
-            ax.axvline(x=milestone_date, color='red', linestyle=':', linewidth=1, alpha=0.5)
+            ax.axvline(x=milestone_date, color='red', linestyle=':', linewidth=1, alpha=0.5, zorder=3)
 
         # Collect performance data at milestones
         # Include start date (0%) and end date
