@@ -94,7 +94,19 @@ def plot_stock_data(stock_data, title="Stock Prices"):
     plt.figure(figsize=(12, 6))
 
     for ticker, df in stock_data.items():
-        plt.plot(df.index, df['Close'], label=ticker, linewidth=2)
+        # Calculate percentage change
+        start_price = df['Close'].iloc[0]
+        end_price = df['Close'].iloc[-1]
+        pct_change = ((end_price - start_price) / start_price) * 100
+
+        # Format label with percentage change
+        sign = '+' if pct_change >= 0 else ''
+        label = f"{ticker} ({sign}{pct_change:.2f}%)"
+
+        plt.plot(df.index, df['Close'], label=label, linewidth=2)
+
+        # Print percentage change to console
+        print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
 
     plt.xlabel('Date', fontsize=12)
     plt.ylabel('Price (USD)', fontsize=12)

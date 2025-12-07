@@ -8,6 +8,7 @@ A Python script to track and visualize stock prices over customizable time perio
 - Support for multiple stocks on a single chart
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts
+- Display percentage change for each stock over the selected period
 
 ## Installation
 
@@ -106,4 +107,5 @@ python stock_tracker.py GOOGL AMZN --period 3mo --title "Tech Giants Q4 2024"
 - Stock data is fetched from Yahoo Finance via the yfinance library
 - The script displays closing prices by default
 - Charts are interactive and can be zoomed/panned
+- Percentage change is displayed in the legend and printed to the console
 - Data availability depends on the stock and time period selected
