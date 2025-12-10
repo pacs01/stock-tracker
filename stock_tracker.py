@@ -116,6 +116,69 @@ def format_volume(volume):
         return f"{int(volume)}"
 
 
+def get_first_nonzero_volume(df):
+    """
+    Find first non-zero volume as baseline for normalization.
+
+    Args:
+        df: DataFrame with Volume column
+
+    Returns:
+        float or None: First non-zero volume value, or None if all zero
+    """
+    if 'Volume' not in df.columns:
+        return None
+    for vol in df['Volume']:
+        if pd.notna(vol) and vol > 0:
+            return vol
+    return None
+
+
+def has_sufficient_volume_data(df, threshold=0.5):
+    """
+    Check if sufficient non-zero volume data exists.
+
+    Args:
+        df: DataFrame with Volume column
+        threshold: Minimum fraction of days with non-zero volume (0.0 to 1.0)
+
+    Returns:
+        bool: True if at least threshold% of days have non-zero volume
+    """
+    if 'Volume' not in df.columns:
+        return False
+    total_days = len(df)
+    if total_days == 0:
+        return False
+    nonzero_days = (df['Volume'] > 0).sum()
+    return (nonzero_days / total_days) >= threshold
+
+
+def calculate_normalized_volume(df):
+    """
+    Calculate normalized volume percentage changes, handling edge cases.
+
+    Args:
+        df: DataFrame with Volume column
+
+    Returns:
+        Series or None: Normalized volume as percentage changes from baseline, or None if insufficient data
+    """
+    first_volume = get_first_nonzero_volume(df)
+    if first_volume is None:
+        return None
+
+    # Calculate normalized volume: ((current - first) / first) * 100
+    normalized_volume = ((df['Volume'] - first_volume) / first_volume) * 100
+
+    # Replace zero values with NaN, then interpolate
+    normalized_volume = normalized_volume.replace(0, np.nan)
+    if normalized_volume.notna().any():
+        normalized_volume = normalized_volume.interpolate(method='linear', limit_direction='both')
+
+    return normalized_volume
+
+
 def is_isin(identifier):
     """
     Check if the identifier looks like an ISIN.
@@ -237,16 +300,21 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         print("No stock data to plot", file=sys.stderr)
         return
 
-    # Adjust figure size if we need space for a table
+    # Adjust figure size and create subplots
+    # Always include volume graph
     if resolution_dates:
-        fig, (ax, table_ax) = plt.subplots(2, 1, figsize=(12, 8),
-                                            gridspec_kw={'height_ratios': [3, 1]})
+        # 3 subplots: performance + volume + table
+        fig, (ax, volume_ax, table_ax) = plt.subplots(3, 1, figsize=(12, 12),
+                                                       gridspec_kw={'height_ratios': [3, 2, 1]})
         table_ax.axis('off')
     else:
-        fig, ax = plt.subplots(figsize=(12, 6))
+        # 2 subplots: performance + volume
+        fig, (ax, volume_ax) = plt.subplots(2, 1, figsize=(12, 10),
+                                             gridspec_kw={'height_ratios': [3, 2]})
 
-    # Make the main chart background transparent for heatmap
+    # Make the backgrounds transparent for heatmap
     ax.patch.set_alpha(0)
+    volume_ax.patch.set_alpha(0)
 
     # Calculate percentage changes for all items
     items_with_pct = []
@@ -285,6 +353,10 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     # Store line objects for highlighting
     line_objects = {}
 
+    # Store color mapping and volume data for volume graph
+    color_mapping = {}
+    volume_data_normalized = {}
+
     # Plot all items with normalized data
     for item in items_with_pct:
         ticker = item['ticker']
@@ -315,6 +387,17 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             'original_linewidth': line.get_linewidth(),
             'original_alpha': line.get_alpha() if line.get_alpha() is not None else 1.0
         }
+
+        # Store color mapping for volume graph
+        color_mapping[ticker] = line.get_color()
+
+        # Calculate normalized volume data for volume graph
+        if has_sufficient_volume_data(df):
+            normalized_volume = calculate_normalized_volume(df)
+            if normalized_volume is not None:
+                volume_data_normalized[ticker] = normalized_volume
+        else:
+            print(f"Warning: Insufficient volume data for {ticker}, skipping from volume graph", file=sys.stderr)
 
     # Draw heatmap if resolution is provided (after plotting lines to get correct y-axis)
     if resolution_dates:
@@ -462,7 +545,13 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             from matplotlib.cm import ScalarMappable
             sm = ScalarMappable(cmap=cmap, norm=norm)
             sm.set_array([])
-            cbar = plt.colorbar(sm, ax=ax, orientation='vertical', pad=0.02, aspect=30, shrink=0.8)
+            # Position colorbar next to performance graph (top subplot)
+            if resolution_dates:
+                # With 3 subplots, position colorbar for top subplot only
+                cbar = plt.colorbar(sm, ax=ax, orientation='vertical', pad=0.02, aspect=20, shrink=0.6)
+            else:
+                # With 2 subplots, position colorbar for top subplot only
+                cbar = plt.colorbar(sm, ax=ax, orientation='vertical', pad=0.02, aspect=25, shrink=0.7)
             cbar.set_label('Volume Change (%)', rotation=270, labelpad=20, fontsize=10)
 
             # Add hover annotation - use separate text elements for multi-color support
@@ -665,6 +754,89 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     ax.grid(True, alpha=0.3, zorder=1)
     plt.xticks(rotation=45)
 
+    # Plot Trading Volume graph
+    if volume_data_normalized:
+        # Plot normalized volume for each item (in same order as performance graph)
+        for item in items_with_pct:
+            ticker = item['ticker']
+            df = item['df']
+            is_benchmark = item['is_benchmark']
+
+            if ticker not in volume_data_normalized:
+                continue
+
+            normalized_vol = volume_data_normalized[ticker]
+
+            # Calculate volume percentage change for label
+            first_vol = get_first_nonzero_volume(df)
+            last_vol = None
+            if first_vol is not None:
+                for vol in reversed(df['Volume'].tolist()):
+                    if pd.notna(vol) and vol > 0:
+                        last_vol = vol
+                        break
+
+            if first_vol and last_vol:
+                vol_pct_change = ((last_vol - first_vol) / first_vol) * 100
+                sign = '+' if vol_pct_change >= 0 else ''
+                label = f"{ticker} ({sign}{vol_pct_change:.2f}%)"
+            else:
+                label = ticker
+
+            # Get stored color from performance graph
+            color = color_mapping.get(ticker)
+
+            # Plot with same style as performance graph
+            if is_benchmark:
+                volume_ax.plot(df.index, normalized_vol, label=label, linewidth=2,
+                              color='grey', linestyle='--', alpha=0.7, zorder=2)
+            else:
+                volume_ax.plot(df.index, normalized_vol, label=label, linewidth=2,
+                              color=color, zorder=2)
+
+        # Styling for volume graph
+        volume_ax.set_xlabel('Date', fontsize=12)
+        volume_ax.set_ylabel('Volume Change (%)', fontsize=12)
+        volume_ax.set_title('Trading Volume', fontsize=14, fontweight='bold')
+        volume_legend = volume_ax.legend(loc='upper left')
+
+        # Colorize legend text based on volume percentage change
+        legend_idx = 0
+        for item in items_with_pct:
+            ticker = item['ticker']
+            df = item['df']
+
+            if ticker not in volume_data_normalized:
+                continue
+
+            # Calculate volume pct change for color
+            first_vol = get_first_nonzero_volume(df)
+            last_vol = None
+            if first_vol is not None:
+                for vol in reversed(df['Volume'].tolist()):
+                    if pd.notna(vol) and vol > 0:
+                        last_vol = vol
+                        break
+
+            if first_vol and last_vol and legend_idx < len(volume_legend.get_texts()):
+                vol_pct_change = ((last_vol - first_vol) / first_vol) * 100
+                legend_text = volume_legend.get_texts()[legend_idx]
+                if vol_pct_change >= 0:
+                    legend_text.set_color('green')
+                else:
+                    legend_text.set_color('red')
+
+            legend_idx += 1
+
+        volume_ax.grid(True, alpha=0.3, zorder=1)
+
+        # Draw vertical resolution lines (same as performance graph)
+        if resolution_dates:
+            for i, res_date in enumerate(resolution_dates):
+                if i > 0 and i < len(resolution_dates) - 1:
+                    volume_ax.axvline(x=res_date, color='red', linestyle=':',
+                                     linewidth=1, alpha=0.5, zorder=3)
+
     # Draw vertical lines and create performance table
     if resolution_dates:
         # Draw vertical lines at resolution dates (skip first and last to avoid clutter at edges)
@@ -849,7 +1021,11 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                     else:
                         table[(i, j)].set_text_props(color='red')
 
-    plt.tight_layout()
+    # Apply tight layout with extra padding for multiple subplots
+    if resolution_dates:
+        plt.tight_layout(pad=2.0, h_pad=1.5)  # Extra padding for 3 subplots
+    else:
+        plt.tight_layout(pad=1.5, h_pad=1.0)  # Moderate padding for 2 subplots
 
     plt.show()
 
