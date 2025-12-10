@@ -11,9 +11,9 @@ A Python script to track and visualize stock performance over customizable time 
 - Accept both ticker symbols and ISIN codes (can be mixed)
 - Works with stocks, ETFs, and other securities
 - Optional benchmark comparison (displayed in grey as dashed line)
-- Resolution-based analysis: define time intervals with vertical lines, heatmap, and table
+- Resolution-based analysis: define time intervals with vertical lines and table
 - Performance table: view percentage changes and trading volume for each period
-- Interactive heatmap: visualize trading volume changes with color-coded cells
+- Trading volume graph: visualize normalized daily trading volume changes
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts
 - Display percentage change for each stock over the selected period
@@ -90,7 +90,7 @@ Use ISIN as benchmark:
 python stock_tracker.py AAPL MSFT --period 6mo --benchmark IE00B4BNMY34
 ```
 
-Use monthly resolution with heatmap and performance table:
+Use monthly resolution with performance table:
 ```bash
 python stock_tracker.py AAPL GOOGL --period 1y --resolution "1mo"
 ```
@@ -106,7 +106,7 @@ python stock_tracker.py AAPL GOOGL --period 1y --resolution "1w"
 - `-p, --period`: Time period for the chart (default: 1mo)
 - `-t, --title`: Custom chart title (optional)
 - `-b, --benchmark`: Benchmark ticker or ISIN to compare against (optional)
-- `-r, --resolution`: Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines, heatmap columns, and table columns (optional)
+- `-r, --resolution`: Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines and table columns (optional)
 
 ### Supported Time Periods
 
@@ -172,10 +172,9 @@ python stock_tracker.py AAPL GOOGL --period 1y --resolution "1w"
 - Resolution: Use `--resolution` to set the grid column width (e.g., "1w" for weekly, "1mo" for monthly)
 - Resolution format: Use durations like "1d", "1w", "1mo" (days: 1d, weeks: 1w, months: 1mo, years: 1y)
 - When resolution is used, red dotted vertical lines mark each period boundary (except start and end)
-- A performance table appears below the chart showing percentage changes and trading volume for each period
+- A performance table appears below the charts showing percentage changes and trading volume for each period
 - Table columns are labeled with resolution pattern (e.g., "1mo×1", "1mo×2", "1mo×3", etc.)
 - Table structure: each stock has two rows (percentage change row + volume row) with the ticker cell spanning both
 - Volume is displayed as sum between periods in abbreviated format (K for thousands, M for millions, B for billions)
-- Heatmap colors: Red = volume decrease, Yellow = neutral, Green = volume increase (compared to previous period)
-- Hover over heatmap to see detailed information and highlight the corresponding stock line and table row
+- Trading volume graph shows normalized daily volume changes starting at 0% for easy comparison across stocks
 - Data availability depends on the stock and time period selected

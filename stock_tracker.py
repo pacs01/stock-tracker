@@ -293,7 +293,7 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         stock_data: Dictionary mapping ticker to DataFrame
         title: Chart title
         benchmark_data: Optional tuple of (benchmark_ticker, benchmark_df)
-        resolution_dates: Optional list of dates for vertical lines, heatmap grid columns, and table columns
+        resolution_dates: Optional list of dates for vertical lines and table columns
         resolution_labels: Optional list of labels for the resolution periods
     """
     if not stock_data:
@@ -312,9 +312,9 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         fig, (ax, volume_ax) = plt.subplots(2, 1, figsize=(12, 10),
                                              gridspec_kw={'height_ratios': [3, 2]})
 
-    # Make the backgrounds transparent for heatmap
-    ax.patch.set_alpha(0)
-    volume_ax.patch.set_alpha(0)
+    # Set white backgrounds for both charts
+    ax.patch.set_facecolor('white')
+    volume_ax.patch.set_facecolor('white')
 
     # Calculate percentage changes for all items
     items_with_pct = []
@@ -350,9 +350,6 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     # Sort by percentage change descending
     items_with_pct.sort(key=lambda x: x['pct_change'], reverse=True)
 
-    # Store line objects for highlighting
-    line_objects = {}
-
     # Store color mapping and volume data for volume graph
     color_mapping = {}
     volume_data_normalized = {}
@@ -381,13 +378,6 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             line, = ax.plot(df.index, normalized_data, label=label, linewidth=2, zorder=2)
             print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
 
-        # Store line object and original properties for highlighting
-        line_objects[ticker] = {
-            'line': line,
-            'original_linewidth': line.get_linewidth(),
-            'original_alpha': line.get_alpha() if line.get_alpha() is not None else 1.0
-        }
-
         # Store color mapping for volume graph
         color_mapping[ticker] = line.get_color()
 
@@ -398,344 +388,6 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                 volume_data_normalized[ticker] = normalized_volume
         else:
             print(f"Warning: Insufficient volume data for {ticker}, skipping from volume graph", file=sys.stderr)
-
-    # Draw heatmap if resolution is provided (after plotting lines to get correct y-axis)
-    if resolution_dates:
-        from matplotlib.patches import Rectangle
-        from matplotlib.colors import Normalize
-
-        # Use resolution_dates for everything
-        heatmap_dates = resolution_dates
-        heatmap_labels = resolution_labels
-
-        # Collect volume data for heatmap (sum between resolution periods)
-        volume_matrix = []  # Sum of volumes between periods
-        volume_pct_matrix = []  # Percentage changes
-        max_volume_pct = 0
-        for item in items_with_pct:
-            df = item['df']
-            volumes = []
-            volume_pcts = []
-            previous_volume = None
-
-            # Calculate sum of volumes between consecutive heatmap dates
-            for i in range(len(heatmap_dates)):
-                if i == 0:
-                    # First period (Start) - no period before it
-                    volumes.append(0)
-                    volume_pcts.append(None)
-                else:
-                    # Sum volumes from previous date to current date
-                    start_date = heatmap_dates[i-1]
-                    end_date = heatmap_dates[i]
-
-                    try:
-                        # Filter dataframe for the period between dates
-                        mask = (df.index >= start_date) & (df.index <= end_date)
-                        period_df = df.loc[mask]
-
-                        if 'Volume' in period_df.columns and len(period_df) > 0:
-                            volume_sum = period_df['Volume'].sum()
-                            if pd.notna(volume_sum) and volume_sum > 0:
-                                volumes.append(volume_sum)
-
-                                # Calculate percentage change from previous period
-                                if previous_volume is not None and previous_volume > 0:
-                                    vol_pct_change = ((volume_sum - previous_volume) / previous_volume) * 100
-                                    volume_pcts.append(vol_pct_change)
-                                    max_volume_pct = max(max_volume_pct, abs(vol_pct_change))
-                                else:
-                                    volume_pcts.append(None)
-
-                                previous_volume = volume_sum
-                            else:
-                                volumes.append(0)
-                                volume_pcts.append(None)
-                        else:
-                            volumes.append(0)
-                            volume_pcts.append(None)
-                    except:
-                        volumes.append(0)
-                        volume_pcts.append(None)
-
-            volume_matrix.append(volumes)
-            volume_pct_matrix.append(volume_pcts)
-
-        # Normalize volume percentage changes for color mapping
-        if max_volume_pct > 0:
-            volume_pct_array = np.array(volume_pct_matrix)
-            # Use symmetric range around 0 for diverging colormap
-            norm = Normalize(vmin=-max_volume_pct, vmax=max_volume_pct)
-            cmap = plt.cm.RdYlGn  # Red for negative, Yellow for neutral, Green for positive
-
-            # Get actual y-axis limits from the plotted data
-            y_min, y_max = ax.get_ylim()
-
-            # Calculate the height per stock
-            num_stocks = len(items_with_pct)
-
-            # Store rectangle information for hover detection
-            heatmap_rects = []
-
-            # Draw rectangles for each stock and heatmap period
-            # Skip the first period (index 0) and start from index 1
-            for stock_idx in range(num_stocks):
-                item = items_with_pct[stock_idx]
-                df = item['df']
-                start_price = item['start_price']
-
-                for period_idx in range(1, len(heatmap_dates)):
-                    # Get volume data for this stock at this period
-                    volume = volume_matrix[stock_idx][period_idx]
-                    volume_pct_change = volume_pct_matrix[stock_idx][period_idx]
-
-                    # Calculate performance percentage at this date
-                    period_date = heatmap_dates[period_idx]
-                    try:
-                        idx = df.index.get_indexer([period_date], method='nearest')[0]
-                        if idx >= 0 and idx < len(df):
-                            price_at_date = df['Close'].iloc[idx]
-                            pct_at_date = ((price_at_date - start_price) / start_price) * 100
-                        else:
-                            pct_at_date = None
-                    except:
-                        pct_at_date = None
-
-                    # Get color based on volume percentage change
-                    if volume_pct_change is not None:
-                        color = cmap(norm(volume_pct_change))
-                    else:
-                        # Default to neutral color if no percentage available
-                        color = cmap(norm(0))
-
-                    # Calculate rectangle position
-                    # Rectangle spans from previous date to current date
-                    x_start = heatmap_dates[period_idx - 1]
-                    x_width = heatmap_dates[period_idx] - heatmap_dates[period_idx - 1]
-
-                    # Y position - reverse order to match legend (top to bottom)
-                    # Legend shows items from top to bottom (best performer first)
-                    # So stock_idx=0 should be at the top (y_max)
-                    y_height = (y_max - y_min) / num_stocks
-                    y_position = y_max - ((stock_idx + 1) * y_height)
-
-                    # Draw rectangle
-                    rect = Rectangle((x_start, y_position), x_width, y_height,
-                                   facecolor=color, alpha=0.3, zorder=0, edgecolor='none')
-                    ax.add_patch(rect)
-
-                    # Store rectangle info for hover
-                    heatmap_rects.append({
-                        'rect': rect,
-                        'x_start': x_start,
-                        'x_end': x_start + x_width,
-                        'y_start': y_position,
-                        'y_end': y_position + y_height,
-                        'volume': volume,
-                        'volume_pct': volume_pct_change,
-                        'ticker': items_with_pct[stock_idx]['ticker'],
-                        'period_label': heatmap_labels[period_idx],
-                        'performance_pct': pct_at_date
-                    })
-
-            # Restore the y-axis limits to prevent autoscaling
-            ax.set_ylim(y_min, y_max)
-
-            # Add colorbar legend for heatmap
-            from matplotlib.cm import ScalarMappable
-            sm = ScalarMappable(cmap=cmap, norm=norm)
-            sm.set_array([])
-            # Position colorbar next to performance graph (top subplot)
-            if resolution_dates:
-                # With 3 subplots, position colorbar for top subplot only
-                cbar = plt.colorbar(sm, ax=ax, orientation='vertical', pad=0.02, aspect=20, shrink=0.6)
-            else:
-                # With 2 subplots, position colorbar for top subplot only
-                cbar = plt.colorbar(sm, ax=ax, orientation='vertical', pad=0.02, aspect=25, shrink=0.7)
-            cbar.set_label('Volume Change (%)', rotation=270, labelpad=20, fontsize=10)
-
-            # Add hover annotation - use separate text elements for multi-color support
-            # Create text annotations for each line (so we can color them separately)
-            annot_line1 = ax.text(0, 0, "", fontsize=9, weight='bold',
-                                 ha='left', va='top', zorder=11, visible=False,
-                                 bbox=dict(boxstyle='round,pad=0.5', facecolor='white',
-                                          edgecolor='none', alpha=0.9))
-            annot_line2 = ax.text(0, 0, "", fontsize=9,
-                                 ha='left', va='top', zorder=11, visible=False,
-                                 bbox=dict(boxstyle='round,pad=0.5', facecolor='white',
-                                          edgecolor='none', alpha=0.9))
-            annot_line3 = ax.text(0, 0, "", fontsize=9,
-                                 ha='left', va='top', zorder=11, visible=False,
-                                 bbox=dict(boxstyle='round,pad=0.5', facecolor='white',
-                                          edgecolor='none', alpha=0.9))
-
-            # Create highlight rectangle for heatmap row
-            highlight_rect = Rectangle((0, 0), 1, 1, facecolor='white', alpha=0.15,
-                                      edgecolor='black', linewidth=2, zorder=1, visible=False)
-            ax.add_patch(highlight_rect)
-
-            # Track current highlighted ticker
-            current_highlighted_ticker = [None]  # Use list to allow modification in nested function
-
-            # Table cell references (will be populated when table is created)
-            table_cells_by_ticker = {}
-            table_obj = [None]  # Use list to store table reference
-
-            # Mouse hover event handler
-            def on_hover(event):
-                if event.inaxes == ax and event.xdata is not None and event.ydata is not None:
-                    # Check if mouse is over any heatmap rectangle
-                    from matplotlib.dates import date2num
-
-                    # Convert mouse position to matplotlib date number
-                    x_mouse = event.xdata
-                    y_mouse = event.ydata
-
-                    for rect_info in heatmap_rects:
-                        # Convert datetime objects to matplotlib date numbers
-                        x_start_num = date2num(rect_info['x_start'])
-                        x_end_num = date2num(rect_info['x_end'])
-
-                        if (x_start_num <= x_mouse <= x_end_num and
-                            rect_info['y_start'] <= y_mouse <= rect_info['y_end']):
-                            # Mouse is over this rectangle
-                            ticker = rect_info['ticker']
-
-                            # Highlight the heatmap row and graph line
-                            if current_highlighted_ticker[0] != ticker:
-                                # Reset previous highlighting
-                                if current_highlighted_ticker[0] is not None:
-                                    prev_ticker = current_highlighted_ticker[0]
-
-                                    # Reset previous line highlighting
-                                    if prev_ticker in line_objects:
-                                        prev_line = line_objects[prev_ticker]['line']
-                                        prev_line.set_linewidth(line_objects[prev_ticker]['original_linewidth'])
-                                        prev_line.set_alpha(line_objects[prev_ticker]['original_alpha'])
-
-                                    # Reset previous table row highlighting
-                                    if prev_ticker in table_cells_by_ticker and table_obj[0] is not None:
-                                        table = table_obj[0]
-                                        prev_ticker_info = table_cells_by_ticker[prev_ticker]
-                                        for cell_idx, (row, col) in enumerate(prev_ticker_info['cells']):
-                                            original_color = prev_ticker_info['original_colors'][cell_idx]
-                                            table[(row, col)].set_facecolor(original_color)
-
-                                # Get the y-range for this stock's row
-                                xlim = ax.get_xlim()
-                                full_x_width = xlim[1] - xlim[0]
-
-                                # Position and size the highlight rectangle
-                                highlight_rect.set_bounds(xlim[0], rect_info['y_start'],
-                                                        full_x_width, rect_info['y_end'] - rect_info['y_start'])
-                                highlight_rect.set_visible(True)
-
-                                # Highlight the corresponding line
-                                if ticker in line_objects:
-                                    line = line_objects[ticker]['line']
-                                    line.set_linewidth(4)  # Make line thicker
-                                    line.set_alpha(1.0)  # Make line fully opaque
-                                    line.set_zorder(5)  # Bring to front
-
-                                # Highlight the corresponding table rows
-                                if ticker in table_cells_by_ticker and table_obj[0] is not None:
-                                    table = table_obj[0]
-                                    ticker_info = table_cells_by_ticker[ticker]
-                                    for cell_idx, (row, col) in enumerate(ticker_info['cells']):
-                                        table[(row, col)].set_facecolor('#ffffcc')  # Light yellow highlight
-
-                                current_highlighted_ticker[0] = ticker
-                            # Format volume with percentage change (like in the table)
-                            volume = rect_info['volume']
-                            volume_pct = rect_info['volume_pct']
-
-                            volume_str = format_volume(volume)
-                            if volume_pct is not None:
-                                vol_sign = '+' if volume_pct >= 0 else ''
-                                volume_str = f"{volume_str} ({vol_sign}{volume_pct:.2f}%)"
-                                # Color based on volume percentage change (matching heatmap)
-                                volume_color = 'green' if volume_pct >= 0 else 'red'
-                            else:
-                                # First period has no previous, show just absolute value in black
-                                volume_color = 'black'
-
-                            # Format performance percentage and determine color
-                            perf_pct = rect_info['performance_pct']
-                            if perf_pct is not None:
-                                sign = '+' if perf_pct >= 0 else ''
-                                perf_str = f"{sign}{perf_pct:.2f}%"
-                                perf_color = 'green' if perf_pct >= 0 else 'red'
-                            else:
-                                perf_str = "N/A"
-                                perf_color = 'black'
-
-                            # Use data coordinates with offset
-                            # Calculate offset in data coordinates
-                            xlim = ax.get_xlim()
-                            ylim = ax.get_ylim()
-                            x_range = xlim[1] - xlim[0]
-                            y_range = ylim[1] - ylim[0]
-
-                            x_pos = event.xdata + 0.02 * x_range
-                            y_pos = event.ydata + 0.05 * y_range
-                            line_spacing = 0.05 * y_range
-
-                            # Line 1: Ticker and period (bold, black)
-                            line1_text = f"{rect_info['ticker']} ({rect_info['period_label']})"
-                            annot_line1.set_position((x_pos, y_pos))
-                            annot_line1.set_text(line1_text)
-                            annot_line1.set_color('black')
-                            annot_line1.set_visible(True)
-
-                            # Line 2: Performance (colored red/green)
-                            line2_text = f"Performance: {perf_str}"
-                            annot_line2.set_position((x_pos, y_pos - line_spacing))
-                            annot_line2.set_text(line2_text)
-                            annot_line2.set_color(perf_color)
-                            annot_line2.set_visible(True)
-
-                            # Line 3: Volume (colored based on volume change)
-                            line3_text = f"Volume: {volume_str}"
-                            annot_line3.set_position((x_pos, y_pos - 2*line_spacing))
-                            annot_line3.set_text(line3_text)
-                            annot_line3.set_color(volume_color)
-                            annot_line3.set_visible(True)
-
-                            fig.canvas.draw_idle()
-                            return
-
-                # Mouse not over any rectangle
-                if annot_line1.get_visible():
-                    annot_line1.set_visible(False)
-                    annot_line2.set_visible(False)
-                    annot_line3.set_visible(False)
-
-                    # Reset highlighting
-                    highlight_rect.set_visible(False)
-                    if current_highlighted_ticker[0] is not None:
-                        ticker = current_highlighted_ticker[0]
-
-                        # Reset line highlighting
-                        if ticker in line_objects:
-                            line = line_objects[ticker]['line']
-                            line.set_linewidth(line_objects[ticker]['original_linewidth'])
-                            line.set_alpha(line_objects[ticker]['original_alpha'])
-                            line.set_zorder(2)  # Reset to original zorder
-
-                        # Reset table row highlighting
-                        if ticker in table_cells_by_ticker and table_obj[0] is not None:
-                            table = table_obj[0]
-                            ticker_info = table_cells_by_ticker[ticker]
-                            for cell_idx, (row, col) in enumerate(ticker_info['cells']):
-                                original_color = ticker_info['original_colors'][cell_idx]
-                                table[(row, col)].set_facecolor(original_color)
-
-                        current_highlighted_ticker[0] = None
-
-                    fig.canvas.draw_idle()
-
-            # Connect the hover event
-            fig.canvas.mpl_connect("motion_notify_event", on_hover)
 
     ax.set_xlabel('Date', fontsize=12)
     ax.set_ylabel('Change (%)', fontsize=12)
@@ -954,18 +606,13 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         table.set_fontsize(9)
         table.scale(1, 1.8)
 
-        # Store table reference for hover handler
-        table_obj[0] = table
-
         # Style header row
         for i in range(num_cols):
             table[(0, i)].set_facecolor('#40466e')
             table[(0, i)].set_text_props(weight='bold', color='white')
 
-        # Style data rows and store table cell references for highlighting
-        # Note: table_cells_by_ticker is already defined in the heatmap section above
+        # Style data rows
         ticker_index = 0
-        current_ticker = None
 
         for i in range(1, len(table_data)):
             row_type = row_types[i]
@@ -973,25 +620,12 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             # Determine background color (alternate per ticker pair)
             if row_type == 'pct':
                 ticker_index += 1
-                # Extract ticker from the first cell (may have \n(benchmark))
-                ticker_text = table_data[i][0]
-                current_ticker = ticker_text.split('\n')[0]  # Get ticker before any newline
-                table_cells_by_ticker[current_ticker] = {
-                    'rows': [i, i+1],  # pct row and vol row
-                    'cells': [],
-                    'original_colors': []
-                }
 
             bg_color = '#f0f0f0' if ticker_index % 2 == 0 else 'white'
 
             for j in range(num_cols):
                 # Set background color
                 table[(i, j)].set_facecolor(bg_color)
-
-                # Store cell reference and original color for this ticker
-                if current_ticker and current_ticker in table_cells_by_ticker:
-                    table_cells_by_ticker[current_ticker]['cells'].append((i, j))
-                    table_cells_by_ticker[current_ticker]['original_colors'].append(bg_color)
 
                 # Style first column (ticker names and empty cells)
                 if j == 0:
@@ -1044,7 +678,7 @@ Examples:
   %(prog)s AAPL IE00B4BNMY34 --period 6mo  # Mix tickers and ISINs
   %(prog)s TSLA RIVN --period 1y --benchmark "^GSPC"  # Compare with S&P 500
   %(prog)s AAPL MSFT --period 6mo --benchmark "^DJI"  # Compare with Dow Jones
-  %(prog)s AAPL GOOGL --period 1y --resolution "1mo"  # Monthly resolution with heatmap and table
+  %(prog)s AAPL GOOGL --period 1y --resolution "1mo"  # Monthly resolution with table
   %(prog)s AAPL GOOGL --period 1y --resolution "1w"  # Weekly resolution for detailed analysis
 
 Period formats:
@@ -1053,7 +687,7 @@ Period formats:
 
 Resolution formats:
   - Single duration: 1d, 1w, 1mo, etc.
-  - Defines uniform column width for heatmap, vertical lines, and table
+  - Defines uniform column width for vertical lines and table
         """
     )
 
@@ -1081,7 +715,7 @@ Resolution formats:
 
     parser.add_argument(
         '-r', '--resolution',
-        help='Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines, heatmap columns, and table columns'
+        help='Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines and table columns'
     )
 
     args = parser.parse_args()
