@@ -387,19 +387,20 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         return
 
     # Adjust figure size and create subplots
-    # Always include volume graph
+    # Always include volume graph and combined index chart
     if resolution_dates:
-        # 3 subplots: performance + volume + table
-        fig, (ax, volume_ax, table_ax) = plt.subplots(3, 1, figsize=(12, 12),
-                                                       gridspec_kw={'height_ratios': [3, 2, 1]})
+        # 4 subplots: performance + combined index + volume + table
+        fig, (ax, combined_ax, volume_ax, table_ax) = plt.subplots(4, 1, figsize=(12, 15),
+                                                                     gridspec_kw={'height_ratios': [3, 2, 2, 1]})
         table_ax.axis('off')
     else:
-        # 2 subplots: performance + volume
-        fig, (ax, volume_ax) = plt.subplots(2, 1, figsize=(12, 10),
-                                             gridspec_kw={'height_ratios': [3, 2]})
+        # 3 subplots: performance + combined index + volume
+        fig, (ax, combined_ax, volume_ax) = plt.subplots(3, 1, figsize=(12, 13),
+                                                          gridspec_kw={'height_ratios': [3, 2, 2]})
 
-    # Set white backgrounds for both charts
+    # Set white backgrounds for all charts
     ax.patch.set_facecolor('white')
+    combined_ax.patch.set_facecolor('white')
     volume_ax.patch.set_facecolor('white')
 
     # Calculate percentage changes for all items
@@ -491,6 +492,78 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
 
     ax.grid(True, alpha=0.3, zorder=1)
     plt.xticks(rotation=45)
+
+    # Plot Combined Index vs Benchmark chart
+    if benchmark_data:
+        # Calculate combined index: average of all non-benchmark stocks
+        non_benchmark_items = [item for item in items_with_pct if not item['is_benchmark']]
+
+        if non_benchmark_items:
+            # Get all dates from first stock to ensure alignment
+            reference_dates = non_benchmark_items[0]['df'].index
+
+            # Calculate average performance across all non-benchmark stocks for each date
+            combined_performance = pd.Series(0.0, index=reference_dates)
+
+            for item in non_benchmark_items:
+                df = item['df']
+                start_price = item['start_price']
+                # Normalize to percentage change
+                normalized = ((df['Close'] - start_price) / start_price) * 100
+                # Align with reference dates
+                normalized = normalized.reindex(reference_dates, method='nearest')
+                combined_performance += normalized
+
+            # Average the performance
+            combined_performance = combined_performance / len(non_benchmark_items)
+
+            # Calculate percentage change for label
+            first_val = combined_performance.iloc[0]
+            last_val = combined_performance.iloc[-1]
+            combined_pct_change = last_val - first_val  # Already in percentage
+            sign = '+' if combined_pct_change >= 0 else ''
+            combined_label = f"Combined Index ({sign}{combined_pct_change:.2f}%)"
+
+            # Plot combined index
+            combined_ax.plot(reference_dates, combined_performance, label=combined_label,
+                           linewidth=2.5, color='blue', zorder=2)
+            print(f"Combined Index: {sign}{combined_pct_change:.2f}%")
+
+            # Plot benchmark
+            benchmark_ticker, benchmark_df = benchmark_data
+            bench_start_price = benchmark_df['Close'].iloc[0]
+            bench_normalized = ((benchmark_df['Close'] - bench_start_price) / bench_start_price) * 100
+
+            bench_start_val = bench_normalized.iloc[0]
+            bench_end_val = bench_normalized.iloc[-1]
+            bench_pct_change = bench_end_val - bench_start_val
+            bench_sign = '+' if bench_pct_change >= 0 else ''
+            bench_label = f"{benchmark_ticker} ({bench_sign}{bench_pct_change:.2f}%)"
+
+            combined_ax.plot(benchmark_df.index, bench_normalized, label=bench_label,
+                           linewidth=2, color='grey', linestyle='--', alpha=0.7, zorder=2)
+
+            # Styling for combined index chart
+            combined_ax.set_xlabel('Date', fontsize=12)
+            combined_ax.set_ylabel('Change (%)', fontsize=12)
+            combined_ax.set_title('Combined Index vs Benchmark', fontsize=14, fontweight='bold')
+            combined_legend = combined_ax.legend(loc='upper left')
+
+            # Colorize legend text
+            combined_legend_texts = combined_legend.get_texts()
+            if len(combined_legend_texts) >= 1:
+                combined_legend_texts[0].set_color('green' if combined_pct_change >= 0 else 'red')
+            if len(combined_legend_texts) >= 2:
+                combined_legend_texts[1].set_color('green' if bench_pct_change >= 0 else 'red')
+
+            combined_ax.grid(True, alpha=0.3, zorder=1)
+
+            # Draw vertical resolution lines
+            if resolution_dates:
+                for i, res_date in enumerate(resolution_dates):
+                    if i > 0 and i < len(resolution_dates) - 1:
+                        combined_ax.axvline(x=res_date, color='red', linestyle=':',
+                                          linewidth=1, alpha=0.5, zorder=3)
 
     # Plot Trading Volume graph
     if volume_data_normalized:
@@ -743,9 +816,9 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
 
     # Apply tight layout with extra padding for multiple subplots
     if resolution_dates:
-        plt.tight_layout(pad=2.0, h_pad=1.5)  # Extra padding for 3 subplots
+        plt.tight_layout(pad=2.0, h_pad=1.5)  # Extra padding for 4 subplots
     else:
-        plt.tight_layout(pad=1.5, h_pad=1.0)  # Moderate padding for 2 subplots
+        plt.tight_layout(pad=1.5, h_pad=1.0)  # Moderate padding for 3 subplots
 
     # Show figure in scrollable window
     show_figure_with_scrollbar(fig, title=title)

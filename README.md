@@ -11,11 +11,12 @@ A Python script to track and visualize stock performance over customizable time 
 - Accept both ticker symbols and ISIN codes (can be mixed)
 - Works with stocks, ETFs, and other securities
 - Optional benchmark comparison (displayed in grey as dashed line)
+- **Combined Index chart**: when using a benchmark, see how all your stocks perform together as an equal-weighted index vs the benchmark
 - Resolution-based analysis: define time intervals with vertical lines and table
 - Performance table: view percentage changes and trading volume for each period
 - Trading volume graph: visualize normalized daily trading volume changes
 - Flexible time period options (relative periods or custom date ranges)
-- Interactive matplotlib charts
+- Interactive matplotlib charts with toolbar
 - Display percentage change for each stock over the selected period
 - Color-coded performance: green for gains, red for losses (in legend and table)
 - Legend sorted by performance (percentage change descending)
@@ -100,6 +101,11 @@ Use weekly resolution for detailed analysis:
 python stock_tracker.py AAPL GOOGL --period 1y --resolution "1w"
 ```
 
+Compare multiple stocks against a benchmark (shows Combined Index chart):
+```bash
+python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
+```
+
 ### Command Line Options
 
 - `tickers`: One or more stock ticker symbols or ISINs (required) - can be mixed
@@ -153,22 +159,61 @@ python stock_tracker.py AAPL GOOGL --period 1y --resolution "1w"
 - yfinance
 - matplotlib
 - pandas
+- PyQt5 (for scrollable window)
 
 ## Notes
 
+### General
 - Stock data is fetched from Yahoo Finance via the yfinance library
 - The chart displays normalized performance: all stocks start at 0% and show relative percentage change over time
 - This normalization makes it easy to compare performance of stocks with vastly different price levels
-- Charts are interactive and can be zoomed/panned
+- Charts are interactive and can be zoomed/panned with the matplotlib toolbar
+- Scrollable window automatically appears when content is large (e.g., with resolution and table)
 - Percentage change is displayed in the legend and printed to the console
 - Legend is automatically sorted by performance (best to worst)
 - Percentage values are color-coded: **green** for positive gains, **red** for negative losses (both in legend and performance table)
-- ISIN support: You can use 12-character ISIN codes (e.g., US0378331005 for Apple)
+
+### Chart Layout
+**Without benchmark:**
+- Stock Performance graph (individual stocks)
+- Trading Volume graph (all stocks)
+
+**Without benchmark + resolution:**
+- Stock Performance graph (individual stocks)
+- Trading Volume graph (all stocks)
+- Performance Table
+
+**With benchmark:**
+- Stock Performance graph (individual stocks + benchmark)
+- **Combined Index vs Benchmark** graph (equal-weighted average of all your stocks vs benchmark)
+- Trading Volume graph (all stocks)
+
+**With benchmark + resolution:**
+- Stock Performance graph (individual stocks + benchmark)
+- **Combined Index vs Benchmark** graph
+- Trading Volume graph (all stocks)
+- Performance Table
+
+### Combined Index Chart
+- The Combined Index chart only appears when you use the `--benchmark` option
+- Calculates an equal-weighted average of all non-benchmark stocks
+- Treats your stocks as if they were a single index/portfolio
+- Shows how your combined portfolio performs against the benchmark
+- Blue line = Combined Index, Grey dashed line = Benchmark
+- Both normalized to start at 0% for easy comparison
+- Useful to see if your overall stock selection beats the benchmark
+
+### ISIN Support
+- You can use 12-character ISIN codes (e.g., US0378331005 for Apple)
 - ISINs work for stocks, ETFs, and other securities available on Yahoo Finance
 - You can mix ticker symbols and ISINs in the same command
-- Benchmark: Use `--benchmark` to compare stocks against an index (e.g., ^GSPC for S&P 500, ^DJI for Dow Jones)
+
+### Benchmark
+- Use `--benchmark` to compare stocks against an index (e.g., ^GSPC for S&P 500, ^DJI for Dow Jones)
 - **Important**: When using benchmark tickers with `^`, you must quote them: `--benchmark "^GSPC"` (the `^` is a special shell character)
-- Benchmarks are displayed as grey dashed lines in the chart
+- Benchmarks are displayed as grey dashed lines in the charts
+
+### Resolution & Table
 - Resolution: Use `--resolution` to set the grid column width (e.g., "1w" for weekly, "1mo" for monthly)
 - Resolution format: Use durations like "1d", "1w", "1mo" (days: 1d, weeks: 1w, months: 1mo, years: 1y)
 - When resolution is used, red dotted vertical lines mark each period boundary (except start and end)
@@ -176,5 +221,10 @@ python stock_tracker.py AAPL GOOGL --period 1y --resolution "1w"
 - Table columns are labeled with resolution pattern (e.g., "1mo×1", "1mo×2", "1mo×3", etc.)
 - Table structure: each stock has two rows (percentage change row + volume row) with the ticker cell spanning both
 - Volume is displayed as sum between periods in abbreviated format (K for thousands, M for millions, B for billions)
+
+### Trading Volume
 - Trading volume graph shows normalized daily volume changes starting at 0% for easy comparison across stocks
+- Volume data is fetched from Yahoo Finance along with price data
+
+### Other
 - Data availability depends on the stock and time period selected
