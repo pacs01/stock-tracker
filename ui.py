@@ -42,10 +42,8 @@ class ScrollablePlotWindow(QtWidgets.QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        # Add navigation toolbar at the top
+        # Create canvas
         canvas = FigureCanvasQTAgg(fig)
-        toolbar = NavigationToolbar2QT(canvas, self)
-        layout.addWidget(toolbar)
 
         # Create scroll area - IMPORTANT: setWidgetResizable must be False
         scroll_area = QtWidgets.QScrollArea()
@@ -65,6 +63,10 @@ class ScrollablePlotWindow(QtWidgets.QMainWindow):
         # Set canvas as scroll area widget
         scroll_area.setWidget(canvas)
         layout.addWidget(scroll_area)
+
+        # Add navigation toolbar at the bottom
+        toolbar = NavigationToolbar2QT(canvas, self)
+        layout.addWidget(toolbar)
 
         # Draw the figure
         canvas.draw()
