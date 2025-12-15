@@ -13,6 +13,7 @@ A Python script to track and visualize stock performance over customizable time 
 - Optional benchmark comparison (displayed in grey as dashed line)
 - **Combined Index chart**: when using a benchmark, see how all your stocks perform together as an equal-weighted index vs the benchmark
 - **Threshold markers**: mark the point where each line reaches a specific percentage increase on all charts
+- **Hover tooltips**: interactive tooltips showing all values at cursor position, sorted by percentage descending
 - Resolution-based analysis: define time intervals with vertical lines on charts
 - Trading volume graph: visualize normalized daily trading volume changes
 - Flexible time period options (relative periods or custom date ranges)
@@ -235,6 +236,16 @@ python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC" --mark-thresho
 ### Trading Volume
 - Trading volume graph shows normalized daily volume changes starting at 0% for easy comparison across stocks
 - Volume data is fetched from Yahoo Finance along with price data
+
+### Hover Tooltips
+- Interactive tooltips appear when hovering over any of the three charts
+- Shows all values at the cursor's x-position (date), sorted by percentage descending
+- Displays:
+  - Date at cursor position
+  - All ticker symbols with their percentage values at that date
+  - Values sorted from highest to lowest
+- Automatically appears/disappears as you move the mouse
+- Tooltip follows your cursor vertically for easy reading
 
 ### Other
 - Data availability depends on the stock and time period selected
