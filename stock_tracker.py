@@ -27,6 +27,7 @@ Examples:
   %(prog)s AAPL MSFT --period 6mo --benchmark "^DJI"  # Compare with Dow Jones
   %(prog)s AAPL GOOGL --period 1y --resolution "1mo"  # Monthly resolution with vertical lines
   %(prog)s AAPL GOOGL --period 1y --resolution "1w"  # Weekly resolution for detailed analysis
+  %(prog)s AAPL MSFT --period 1y --mark-threshold 5  # Mark 5% increase on all lines
 
 Period formats:
   - Relative: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max
@@ -63,6 +64,12 @@ Resolution formats:
     parser.add_argument(
         '-r', '--resolution',
         help='Single duration for grid intervals (e.g., "1w", "1mo") - defines vertical lines on the charts'
+    )
+
+    parser.add_argument(
+        '-m', '--mark-threshold',
+        type=float,
+        help='Mark the point where each line reaches this percentage increase (e.g., 5 for 5%)'
     )
 
     args = parser.parse_args()
@@ -156,7 +163,8 @@ Resolution formats:
 
     # Plot the data
     plot_stock_data(stock_data, title=title, benchmark_data=benchmark_data,
-                   resolution_dates=resolution_dates, resolution_labels=resolution_labels)
+                   resolution_dates=resolution_dates, resolution_labels=resolution_labels,
+                   mark_threshold=args.mark_threshold)
 
 
 if __name__ == '__main__':

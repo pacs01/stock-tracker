@@ -12,6 +12,7 @@ A Python script to track and visualize stock performance over customizable time 
 - Works with stocks, ETFs, and other securities
 - Optional benchmark comparison (displayed in grey as dashed line)
 - **Combined Index chart**: when using a benchmark, see how all your stocks perform together as an equal-weighted index vs the benchmark
+- **Threshold markers**: mark the point where each line reaches a specific percentage increase on all charts
 - Resolution-based analysis: define time intervals with vertical lines on charts
 - Trading volume graph: visualize normalized daily trading volume changes
 - Flexible time period options (relative periods or custom date ranges)
@@ -106,6 +107,16 @@ Compare multiple stocks against a benchmark (shows Combined Index chart):
 python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
 ```
 
+Mark 5% threshold on all lines:
+```bash
+python stock_tracker.py AAPL MSFT --period 1y --mark-threshold 5
+```
+
+Combine threshold markers with benchmark:
+```bash
+python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC" --mark-threshold 10
+```
+
 ### Command Line Options
 
 - `tickers`: One or more stock ticker symbols or ISINs (required) - can be mixed
@@ -113,6 +124,7 @@ python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
 - `-t, --title`: Custom chart title (optional)
 - `-b, --benchmark`: Benchmark ticker or ISIN to compare against (optional)
 - `-r, --resolution`: Single duration for grid intervals (e.g., "1w", "1mo") - defines vertical lines on the charts (optional)
+- `-m, --mark-threshold`: Mark the point where each line reaches this percentage increase (e.g., 5 for 5%) (optional)
 
 ### Supported Time Periods
 
@@ -207,6 +219,18 @@ python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
 - Resolution format: Use durations like "1d", "1w", "1mo" (days: 1d, weeks: 1w, months: 1mo, years: 1y)
 - When resolution is used, red dotted vertical lines mark each period boundary on all charts (except start and end)
 - Helps visualize performance changes at regular intervals throughout the time period
+
+### Threshold Markers
+- Use `--mark-threshold` to mark the point where each line reaches a specific percentage increase
+- Example: `--mark-threshold 5` marks the first point where each stock reaches a 5% gain
+- Visual indicators on the first two charts:
+  - A red dashed horizontal line at the threshold level (e.g., at y=5%), shown in legend as "Threshold (5%)"
+  - Colored markers on each line at the point where it crosses the threshold
+  - Stock Performance chart: marks each stock and the benchmark
+  - Combined Index chart: marks the combined index and the benchmark
+- Markers are color-matched to their respective lines for easy identification
+- Useful for comparing how quickly different stocks reach specific performance milestones
+- If a line never reaches the threshold, no marker is shown for that line (but the horizontal line still appears)
 
 ### Trading Volume
 - Trading volume graph shows normalized daily volume changes starting at 0% for easy comparison across stocks

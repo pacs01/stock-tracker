@@ -16,7 +16,28 @@ from data_processing import (
 from ui import show_figure_with_scrollbar
 
 
-def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, resolution_dates=None, resolution_labels=None):
+def find_threshold_crossing(dates, values, threshold):
+    """
+    Find the first point where values cross the threshold.
+
+    Args:
+        dates: Series or array of dates
+        values: Series or array of percentage values
+        threshold: Percentage threshold to find
+
+    Returns:
+        tuple: (date, value) of crossing point, or (None, None) if not crossed
+    """
+    for i in range(len(values)):
+        if pd.notna(values.iloc[i] if hasattr(values, 'iloc') else values[i]):
+            if (values.iloc[i] if hasattr(values, 'iloc') else values[i]) >= threshold:
+                date_val = dates[i] if hasattr(dates, '__getitem__') else dates.iloc[i]
+                value_val = values.iloc[i] if hasattr(values, 'iloc') else values[i]
+                return date_val, value_val
+    return None, None
+
+
+def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, resolution_dates=None, resolution_labels=None, mark_threshold=None):
     """
     Create a chart with normalized stock performance over time.
     All stocks start at 0% and show relative percentage change.
@@ -27,6 +48,7 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         benchmark_data: Optional tuple of (benchmark_ticker, benchmark_df)
         resolution_dates: Optional list of dates for vertical lines
         resolution_labels: Optional list of labels for the resolution periods
+        mark_threshold: Optional percentage threshold to mark on all lines
     """
     if not stock_data:
         print("No stock data to plot", file=sys.stderr)
@@ -103,6 +125,12 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             line, = ax.plot(df.index, normalized_data, label=label, linewidth=2, zorder=2)
             print(f"{ticker}: {sign}{pct_change:.2f}% (${start_price:.2f} → ${end_price:.2f})")
 
+        # Mark threshold crossing if specified
+        if mark_threshold is not None:
+            cross_date, cross_value = find_threshold_crossing(df.index, normalized_data, mark_threshold)
+            if cross_date is not None:
+                ax.plot(cross_date, cross_value, 'o', color=line.get_color(), markersize=8, zorder=5)
+
         # Store color mapping for volume graph
         color_mapping[ticker] = line.get_color()
 
@@ -113,6 +141,11 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                 volume_data_normalized[ticker] = normalized_volume
         else:
             print(f"Warning: Insufficient volume data for {ticker}, skipping from volume graph", file=sys.stderr)
+
+    # Draw horizontal threshold line if specified
+    if mark_threshold is not None:
+        ax.axhline(y=mark_threshold, color='red', linestyle='--', linewidth=1.5, alpha=0.6, zorder=1,
+                   label=f'Threshold ({mark_threshold:g}%)')
 
     ax.set_xlabel('Date', fontsize=12)
     ax.set_ylabel('Change (%)', fontsize=12)
@@ -163,9 +196,15 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             combined_label = f"Combined Index ({sign}{combined_pct_change:.2f}%)"
 
             # Plot combined index
-            combined_ax.plot(reference_dates, combined_performance, label=combined_label,
+            combined_line, = combined_ax.plot(reference_dates, combined_performance, label=combined_label,
                            linewidth=2.5, color='blue', zorder=2)
             print(f"Combined Index: {sign}{combined_pct_change:.2f}%")
+
+            # Mark threshold crossing if specified
+            if mark_threshold is not None:
+                cross_date, cross_value = find_threshold_crossing(reference_dates, combined_performance, mark_threshold)
+                if cross_date is not None:
+                    combined_ax.plot(cross_date, cross_value, 'o', color='blue', markersize=8, zorder=5)
 
             # Plot benchmark
             benchmark_ticker, benchmark_df = benchmark_data
@@ -178,8 +217,19 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             bench_sign = '+' if bench_pct_change >= 0 else ''
             bench_label = f"{benchmark_ticker} ({bench_sign}{bench_pct_change:.2f}%)"
 
-            combined_ax.plot(benchmark_df.index, bench_normalized, label=bench_label,
+            bench_line, = combined_ax.plot(benchmark_df.index, bench_normalized, label=bench_label,
                            linewidth=2, color='grey', linestyle='--', alpha=0.7, zorder=2)
+
+            # Mark threshold crossing for benchmark if specified
+            if mark_threshold is not None:
+                cross_date, cross_value = find_threshold_crossing(benchmark_df.index, bench_normalized, mark_threshold)
+                if cross_date is not None:
+                    combined_ax.plot(cross_date, cross_value, 'o', color='grey', markersize=8, zorder=5)
+
+            # Draw horizontal threshold line if specified
+            if mark_threshold is not None:
+                combined_ax.axhline(y=mark_threshold, color='red', linestyle='--', linewidth=1.5, alpha=0.6, zorder=1,
+                                   label=f'Threshold ({mark_threshold:g}%)')
 
             # Styling for combined index chart
             combined_ax.set_xlabel('Date', fontsize=12)
