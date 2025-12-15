@@ -12,14 +12,14 @@ A Python script to track and visualize stock performance over customizable time 
 - Works with stocks, ETFs, and other securities
 - Optional benchmark comparison (displayed in grey as dashed line)
 - **Combined Index chart**: when using a benchmark, see how all your stocks perform together as an equal-weighted index vs the benchmark
-- Resolution-based analysis: define time intervals with vertical lines and table
-- Performance table: view percentage changes and trading volume for each period
+- Resolution-based analysis: define time intervals with vertical lines on charts
 - Trading volume graph: visualize normalized daily trading volume changes
 - Flexible time period options (relative periods or custom date ranges)
 - Interactive matplotlib charts with toolbar
 - Display percentage change for each stock over the selected period
-- Color-coded performance: green for gains, red for losses (in legend and table)
+- Color-coded performance: green for gains, red for losses in legend
 - Legend sorted by performance (percentage change descending)
+- Scrollable window for large charts
 
 ## Installation
 
@@ -91,7 +91,7 @@ Use ISIN as benchmark:
 python stock_tracker.py AAPL MSFT --period 6mo --benchmark IE00B4BNMY34
 ```
 
-Use monthly resolution with performance table:
+Use monthly resolution with vertical lines:
 ```bash
 python stock_tracker.py AAPL GOOGL --period 1y --resolution "1mo"
 ```
@@ -112,7 +112,7 @@ python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
 - `-p, --period`: Time period for the chart (default: 1mo)
 - `-t, --title`: Custom chart title (optional)
 - `-b, --benchmark`: Benchmark ticker or ISIN to compare against (optional)
-- `-r, --resolution`: Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines and table columns (optional)
+- `-r, --resolution`: Single duration for grid intervals (e.g., "1w", "1mo") - defines vertical lines on the charts (optional)
 
 ### Supported Time Periods
 
@@ -167,32 +167,21 @@ python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
 - Stock data is fetched from Yahoo Finance via the yfinance library
 - The chart displays normalized performance: all stocks start at 0% and show relative percentage change over time
 - This normalization makes it easy to compare performance of stocks with vastly different price levels
-- Charts are interactive and can be zoomed/panned with the matplotlib toolbar
-- Scrollable window automatically appears when content is large (e.g., with resolution and table)
+- Charts are interactive with matplotlib toolbar (zoom/pan)
+- Scrollable window automatically appears when content is large
 - Percentage change is displayed in the legend and printed to the console
 - Legend is automatically sorted by performance (best to worst)
-- Percentage values are color-coded: **green** for positive gains, **red** for negative losses (both in legend and performance table)
+- Percentage values are color-coded: **green** for positive gains, **red** for negative losses in legend
 
 ### Chart Layout
 **Without benchmark:**
 - Stock Performance graph (individual stocks)
 - Trading Volume graph (all stocks)
 
-**Without benchmark + resolution:**
-- Stock Performance graph (individual stocks)
-- Trading Volume graph (all stocks)
-- Performance Table
-
 **With benchmark:**
 - Stock Performance graph (individual stocks + benchmark)
 - **Combined Index vs Benchmark** graph (equal-weighted average of all your stocks vs benchmark)
 - Trading Volume graph (all stocks)
-
-**With benchmark + resolution:**
-- Stock Performance graph (individual stocks + benchmark)
-- **Combined Index vs Benchmark** graph
-- Trading Volume graph (all stocks)
-- Performance Table
 
 ### Combined Index Chart
 - The Combined Index chart only appears when you use the `--benchmark` option
@@ -213,14 +202,11 @@ python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
 - **Important**: When using benchmark tickers with `^`, you must quote them: `--benchmark "^GSPC"` (the `^` is a special shell character)
 - Benchmarks are displayed as grey dashed lines in the charts
 
-### Resolution & Table
-- Resolution: Use `--resolution` to set the grid column width (e.g., "1w" for weekly, "1mo" for monthly)
+### Resolution
+- Resolution: Use `--resolution` to set time intervals for visual markers (e.g., "1w" for weekly, "1mo" for monthly)
 - Resolution format: Use durations like "1d", "1w", "1mo" (days: 1d, weeks: 1w, months: 1mo, years: 1y)
-- When resolution is used, red dotted vertical lines mark each period boundary (except start and end)
-- A performance table appears below the charts showing percentage changes and trading volume for each period
-- Table columns are labeled with resolution pattern (e.g., "1mo×1", "1mo×2", "1mo×3", etc.)
-- Table structure: each stock has two rows (percentage change row + volume row) with the ticker cell spanning both
-- Volume is displayed as sum between periods in abbreviated format (K for thousands, M for millions, B for billions)
+- When resolution is used, red dotted vertical lines mark each period boundary on all charts (except start and end)
+- Helps visualize performance changes at regular intervals throughout the time period
 
 ### Trading Volume
 - Trading volume graph shows normalized daily volume changes starting at 0% for easy comparison across stocks

@@ -379,24 +379,16 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         stock_data: Dictionary mapping ticker to DataFrame
         title: Chart title
         benchmark_data: Optional tuple of (benchmark_ticker, benchmark_df)
-        resolution_dates: Optional list of dates for vertical lines and table columns
+        resolution_dates: Optional list of dates for vertical lines
         resolution_labels: Optional list of labels for the resolution periods
     """
     if not stock_data:
         print("No stock data to plot", file=sys.stderr)
         return
 
-    # Adjust figure size and create subplots
-    # Always include volume graph and combined index chart
-    if resolution_dates:
-        # 4 subplots: performance + combined index + volume + table
-        fig, (ax, combined_ax, volume_ax, table_ax) = plt.subplots(4, 1, figsize=(12, 15),
-                                                                     gridspec_kw={'height_ratios': [3, 2, 2, 1]})
-        table_ax.axis('off')
-    else:
-        # 3 subplots: performance + combined index + volume
-        fig, (ax, combined_ax, volume_ax) = plt.subplots(3, 1, figsize=(12, 13),
-                                                          gridspec_kw={'height_ratios': [3, 2, 2]})
+    # Create 3 subplots: performance + combined index + volume
+    fig, (ax, combined_ax, volume_ax) = plt.subplots(3, 1, figsize=(12, 13),
+                                                      gridspec_kw={'height_ratios': [3, 2, 2]})
 
     # Set white backgrounds for all charts
     ax.patch.set_facecolor('white')
@@ -648,177 +640,15 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                     volume_ax.axvline(x=res_date, color='red', linestyle=':',
                                      linewidth=1, alpha=0.5, zorder=3)
 
-    # Draw vertical lines and create performance table
+    # Draw vertical lines at resolution dates
     if resolution_dates:
         # Draw vertical lines at resolution dates (skip first and last to avoid clutter at edges)
         for i, res_date in enumerate(resolution_dates):
             if i > 0 and i < len(resolution_dates) - 1:  # Skip Start and End
                 ax.axvline(x=res_date, color='red', linestyle=':', linewidth=1, alpha=0.5, zorder=3)
 
-        # Collect performance data at resolution dates
-        # Skip the first date (Start) for the table
-        all_dates = resolution_dates[1:]  # Skip first (Start)
-        all_labels = resolution_labels[1:]  # Skip first label
-
-        # Build table data (transposed: rows = tickers, columns = dates)
-        # Each ticker gets TWO rows: one for percentage, one for volume
-        table_data = []
-        # Track percentage values for coloring and row types
-        pct_values = []
-        row_types = []  # 'header', 'ticker', 'pct', 'vol'
-
-        # Header row: ['Ticker', '1mo×1\n2024-02-01', '1mo×2\n2024-03-01', ...]
-        header_row = ['Ticker'] + [f"{label}\n{date.strftime('%Y-%m-%d')}" for label, date in zip(all_labels, all_dates)]
-        table_data.append(header_row)
-        pct_values.append([None] * len(header_row))
-        row_types.append('header')
-
-        # Data rows: two rows per ticker (percentage + volume)
-        for item in items_with_pct:
-            ticker = item['ticker']
-            df = item['df']
-            start_price = item['start_price']
-            is_benchmark = item['is_benchmark']
-
-            # Add (benchmark) suffix for benchmark in table
-            ticker_label = f"{ticker}\n(benchmark)" if is_benchmark else ticker
-
-            pct_row = [ticker_label]
-            vol_row = ['']  # Empty for merged appearance
-            pct_row_values = [None]
-            vol_row_values = [None]
-            previous_volume = None
-
-            for date_idx, date in enumerate(all_dates):
-                # Find closest date in the dataframe for price
-                try:
-                    idx = df.index.get_indexer([date], method='nearest')[0]
-                    if idx >= 0 and idx < len(df):
-                        price_at_date = df['Close'].iloc[idx]
-                        pct_at_date = ((price_at_date - start_price) / start_price) * 100
-                        sign = '+' if pct_at_date >= 0 else ''
-
-                        # Percentage row
-                        pct_row.append(f"{sign}{pct_at_date:.2f}%")
-                        pct_row_values.append(pct_at_date)
-
-                        # Volume row - show sum of volumes between periods
-                        # Since all_dates skips Start, calculate the previous date from resolution_dates
-                        if date_idx == 0:
-                            # First table column: from Start (resolution_dates[0]) to first date
-                            prev_date = resolution_dates[0]
-                        else:
-                            # Sum volumes from previous date to current date
-                            prev_date = all_dates[date_idx - 1]
-
-                        try:
-                            mask = (df.index >= prev_date) & (df.index <= date)
-                            period_df = df.loc[mask]
-
-                            if 'Volume' in period_df.columns and len(period_df) > 0:
-                                volume_sum = period_df['Volume'].sum()
-                                if pd.notna(volume_sum) and volume_sum > 0:
-                                    formatted_vol = format_volume(volume_sum)
-                                    if previous_volume is not None and previous_volume > 0:
-                                        vol_pct_change = ((volume_sum - previous_volume) / previous_volume) * 100
-                                        vol_sign = '+' if vol_pct_change >= 0 else ''
-                                        vol_row.append(f"{formatted_vol} ({vol_sign}{vol_pct_change:.2f}%)")
-                                        vol_row_values.append(vol_pct_change)
-                                    else:
-                                        # First period with volume - no previous to compare
-                                        vol_row.append(formatted_vol)
-                                        vol_row_values.append(None)
-                                    previous_volume = volume_sum
-                                else:
-                                    vol_row.append('-')
-                                    vol_row_values.append(None)
-                            else:
-                                vol_row.append('-')
-                                vol_row_values.append(None)
-                        except:
-                            vol_row.append('-')
-                            vol_row_values.append(None)
-                    else:
-                        pct_row.append('N/A')
-                        pct_row_values.append(None)
-                        vol_row.append('N/A')
-                        vol_row_values.append(None)
-                except:
-                    pct_row.append('N/A')
-                    pct_row_values.append(None)
-                    vol_row.append('N/A')
-                    vol_row_values.append(None)
-
-            table_data.append(pct_row)
-            pct_values.append(pct_row_values)
-            row_types.append('pct')
-
-            table_data.append(vol_row)
-            pct_values.append(vol_row_values)
-            row_types.append('vol')
-
-        # Create table
-        num_cols = len(header_row)
-        table = table_ax.table(cellText=table_data, cellLoc='center', loc='center',
-                              colWidths=[0.12] + [0.88 / (num_cols - 1)] * (num_cols - 1))
-        table.auto_set_font_size(False)
-        table.set_fontsize(9)
-        table.scale(1, 1.8)
-
-        # Style header row
-        for i in range(num_cols):
-            table[(0, i)].set_facecolor('#40466e')
-            table[(0, i)].set_text_props(weight='bold', color='white')
-
-        # Style data rows
-        ticker_index = 0
-
-        for i in range(1, len(table_data)):
-            row_type = row_types[i]
-
-            # Determine background color (alternate per ticker pair)
-            if row_type == 'pct':
-                ticker_index += 1
-
-            bg_color = '#f0f0f0' if ticker_index % 2 == 0 else 'white'
-
-            for j in range(num_cols):
-                # Set background color
-                table[(i, j)].set_facecolor(bg_color)
-
-                # Style first column (ticker names and empty cells)
-                if j == 0:
-                    if row_type == 'pct':
-                        table[(i, j)].set_text_props(weight='bold', va='center')
-                        # Hide bottom edge to merge with volume cell below
-                        table[(i, j)].visible_edges = 'LTR'  # Left, Top, Right (no Bottom)
-                    elif row_type == 'vol':
-                        # Make empty cell blend with the ticker cell above
-                        table[(i, j)].set_text_props(fontsize=6, va='top')
-                        # Hide top edge to merge with ticker cell above
-                        table[(i, j)].visible_edges = 'LBR'  # Left, Bottom, Right (no Top)
-
-                # Color percentage values in pct rows
-                elif row_type == 'pct' and pct_values[i][j] is not None:
-                    pct_val = pct_values[i][j]
-                    if pct_val >= 0:
-                        table[(i, j)].set_text_props(color='green', weight='bold')
-                    else:
-                        table[(i, j)].set_text_props(color='red', weight='bold')
-
-                # Color volume percentage values in vol rows
-                elif row_type == 'vol' and pct_values[i][j] is not None:
-                    vol_pct_val = pct_values[i][j]
-                    if vol_pct_val >= 0:
-                        table[(i, j)].set_text_props(color='green')
-                    else:
-                        table[(i, j)].set_text_props(color='red')
-
-    # Apply tight layout with extra padding for multiple subplots
-    if resolution_dates:
-        plt.tight_layout(pad=2.0, h_pad=1.5)  # Extra padding for 4 subplots
-    else:
-        plt.tight_layout(pad=1.5, h_pad=1.0)  # Moderate padding for 3 subplots
+    # Apply tight layout
+    plt.tight_layout(pad=1.5, h_pad=1.0)
 
     # Show figure in scrollable window
     show_figure_with_scrollbar(fig, title=title)
@@ -838,7 +668,7 @@ Examples:
   %(prog)s AAPL IE00B4BNMY34 --period 6mo  # Mix tickers and ISINs
   %(prog)s TSLA RIVN --period 1y --benchmark "^GSPC"  # Compare with S&P 500
   %(prog)s AAPL MSFT --period 6mo --benchmark "^DJI"  # Compare with Dow Jones
-  %(prog)s AAPL GOOGL --period 1y --resolution "1mo"  # Monthly resolution with table
+  %(prog)s AAPL GOOGL --period 1y --resolution "1mo"  # Monthly resolution with vertical lines
   %(prog)s AAPL GOOGL --period 1y --resolution "1w"  # Weekly resolution for detailed analysis
 
 Period formats:
@@ -847,7 +677,7 @@ Period formats:
 
 Resolution formats:
   - Single duration: 1d, 1w, 1mo, etc.
-  - Defines uniform column width for vertical lines and table
+  - Defines interval for vertical lines
         """
     )
 
@@ -875,7 +705,7 @@ Resolution formats:
 
     parser.add_argument(
         '-r', '--resolution',
-        help='Single duration for grid column width (e.g., "1w", "1mo") - defines vertical lines and table columns'
+        help='Single duration for grid intervals (e.g., "1w", "1mo") - defines vertical lines on the charts'
     )
 
     args = parser.parse_args()
