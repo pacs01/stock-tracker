@@ -173,14 +173,25 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         print("No stock data to plot", file=sys.stderr)
         return
 
-    # Create 3 subplots: performance + combined index + volume
-    fig, (ax, combined_ax, volume_ax) = plt.subplots(3, 1, figsize=(12, 13),
-                                                      gridspec_kw={'height_ratios': [3, 2, 2]})
+    # Determine if we should show the Combined Index chart (only if 2+ stocks)
+    num_stocks = len(stock_data)
+    show_combined_index = num_stocks >= 2
 
-    # Set white backgrounds for all charts
-    ax.patch.set_facecolor('white')
-    combined_ax.patch.set_facecolor('white')
-    volume_ax.patch.set_facecolor('white')
+    # Create subplots: performance + (optional combined index) + volume
+    if show_combined_index:
+        fig, (ax, combined_ax, volume_ax) = plt.subplots(3, 1, figsize=(12, 13),
+                                                          gridspec_kw={'height_ratios': [3, 2, 2]})
+        # Set white backgrounds for all charts
+        ax.patch.set_facecolor('white')
+        combined_ax.patch.set_facecolor('white')
+        volume_ax.patch.set_facecolor('white')
+    else:
+        fig, (ax, volume_ax) = plt.subplots(2, 1, figsize=(12, 10),
+                                             gridspec_kw={'height_ratios': [3, 2]})
+        # Set white backgrounds for all charts
+        ax.patch.set_facecolor('white')
+        volume_ax.patch.set_facecolor('white')
+        combined_ax = None  # No combined index chart for single stock
 
     # Calculate percentage changes for all items
     items_with_pct = []
@@ -295,58 +306,57 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     # Add hover tooltip to Stock Performance chart
     add_hover_tooltip(ax, performance_lines_data, fig)
 
-    # Plot Combined Index vs Benchmark chart
-    if benchmark_data:
+    # Plot Combined Index Performance chart (only if we have 2+ stocks)
+    if combined_ax is not None:
         # Calculate combined index: average of all non-benchmark stocks
         non_benchmark_items = [item for item in items_with_pct if not item['is_benchmark']]
+        # Get all dates from first stock to ensure alignment
+        reference_dates = non_benchmark_items[0]['df'].index
 
-        if non_benchmark_items:
-            # Get all dates from first stock to ensure alignment
-            reference_dates = non_benchmark_items[0]['df'].index
+        # Calculate average performance across all non-benchmark stocks for each date
+        combined_performance = pd.Series(0.0, index=reference_dates)
 
-            # Calculate average performance across all non-benchmark stocks for each date
-            combined_performance = pd.Series(0.0, index=reference_dates)
+        for item in non_benchmark_items:
+            df = item['df']
+            start_price = item['start_price']
+            # Normalize to percentage change
+            normalized = ((df['Close'] - start_price) / start_price) * 100
+            # Align with reference dates
+            normalized = normalized.reindex(reference_dates, method='nearest')
+            combined_performance += normalized
 
-            for item in non_benchmark_items:
-                df = item['df']
-                start_price = item['start_price']
-                # Normalize to percentage change
-                normalized = ((df['Close'] - start_price) / start_price) * 100
-                # Align with reference dates
-                normalized = normalized.reindex(reference_dates, method='nearest')
-                combined_performance += normalized
+        # Average the performance
+        combined_performance = combined_performance / len(non_benchmark_items)
 
-            # Average the performance
-            combined_performance = combined_performance / len(non_benchmark_items)
+        # Calculate percentage change for label
+        first_val = combined_performance.iloc[0]
+        last_val = combined_performance.iloc[-1]
+        combined_pct_change = last_val - first_val  # Already in percentage
+        sign = '+' if combined_pct_change >= 0 else ''
+        combined_label = f"Combined Index ({sign}{combined_pct_change:.2f}%)"
 
-            # Calculate percentage change for label
-            first_val = combined_performance.iloc[0]
-            last_val = combined_performance.iloc[-1]
-            combined_pct_change = last_val - first_val  # Already in percentage
-            sign = '+' if combined_pct_change >= 0 else ''
-            combined_label = f"Combined Index ({sign}{combined_pct_change:.2f}%)"
+        # Store line data for hover tooltip
+        combined_lines_data = []
 
-            # Store line data for hover tooltip
-            combined_lines_data = []
+        # Plot combined index
+        combined_line, = combined_ax.plot(reference_dates, combined_performance, label=combined_label,
+                       linewidth=2.5, color='blue', zorder=2)
+        combined_lines_data.append({
+            'line': combined_line,
+            'ticker': 'Combined Index',
+            'data_x': reference_dates,
+            'data_y': combined_performance
+        })
+        print(f"Combined Index: {sign}{combined_pct_change:.2f}%")
 
-            # Plot combined index
-            combined_line, = combined_ax.plot(reference_dates, combined_performance, label=combined_label,
-                           linewidth=2.5, color='blue', zorder=2)
-            combined_lines_data.append({
-                'line': combined_line,
-                'ticker': 'Combined Index',
-                'data_x': reference_dates,
-                'data_y': combined_performance
-            })
-            print(f"Combined Index: {sign}{combined_pct_change:.2f}%")
+        # Mark threshold crossing if specified
+        if mark_threshold is not None:
+            cross_date, cross_value = find_threshold_crossing(reference_dates, combined_performance, mark_threshold)
+            if cross_date is not None:
+                combined_ax.plot(cross_date, cross_value, 'o', color='blue', markersize=8, zorder=5)
 
-            # Mark threshold crossing if specified
-            if mark_threshold is not None:
-                cross_date, cross_value = find_threshold_crossing(reference_dates, combined_performance, mark_threshold)
-                if cross_date is not None:
-                    combined_ax.plot(cross_date, cross_value, 'o', color='blue', markersize=8, zorder=5)
-
-            # Plot benchmark
+        # Plot benchmark if provided
+        if benchmark_data:
             benchmark_ticker, benchmark_df = benchmark_data
             bench_start_price = benchmark_df['Close'].iloc[0]
             bench_normalized = ((benchmark_df['Close'] - bench_start_price) / bench_start_price) * 100
@@ -372,35 +382,36 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
                 if cross_date is not None:
                     combined_ax.plot(cross_date, cross_value, 'o', color='grey', markersize=8, zorder=5)
 
-            # Draw horizontal threshold line if specified
-            if mark_threshold is not None:
-                combined_ax.axhline(y=mark_threshold, color='red', linestyle='--', linewidth=1.5, alpha=0.6, zorder=1,
-                                   label=f'Threshold ({mark_threshold:g}%)')
+        # Draw horizontal threshold line if specified
+        if mark_threshold is not None:
+            combined_ax.axhline(y=mark_threshold, color='red', linestyle='--', linewidth=1.5, alpha=0.6, zorder=1,
+                               label=f'Threshold ({mark_threshold:g}%)')
 
-            # Styling for combined index chart
-            combined_ax.set_xlabel('Date', fontsize=12)
-            combined_ax.set_ylabel('Change (%)', fontsize=12)
-            combined_ax.set_title('Combined Index vs Benchmark', fontsize=14, fontweight='bold')
-            combined_legend = combined_ax.legend(loc='upper left')
+        # Styling for combined index chart
+        combined_ax.set_xlabel('Date', fontsize=12)
+        combined_ax.set_ylabel('Change (%)', fontsize=12)
+        combined_ax.set_title('Combined Index Performance', fontsize=14, fontweight='bold')
+        combined_legend = combined_ax.legend(loc='upper left')
 
-            # Colorize legend text
-            combined_legend_texts = combined_legend.get_texts()
-            if len(combined_legend_texts) >= 1:
-                combined_legend_texts[0].set_color('green' if combined_pct_change >= 0 else 'red')
-            if len(combined_legend_texts) >= 2:
-                combined_legend_texts[1].set_color('green' if bench_pct_change >= 0 else 'red')
+        # Colorize legend text
+        combined_legend_texts = combined_legend.get_texts()
+        if len(combined_legend_texts) >= 1:
+            combined_legend_texts[0].set_color('green' if combined_pct_change >= 0 else 'red')
+        if benchmark_data and len(combined_legend_texts) >= 2:
+            bench_pct_change = bench_end_val - bench_start_val
+            combined_legend_texts[1].set_color('green' if bench_pct_change >= 0 else 'red')
 
-            combined_ax.grid(True, alpha=0.3, zorder=1)
+        combined_ax.grid(True, alpha=0.3, zorder=1)
 
-            # Add hover tooltip to Combined Index chart
-            add_hover_tooltip(combined_ax, combined_lines_data, fig)
+        # Add hover tooltip to Combined Index chart
+        add_hover_tooltip(combined_ax, combined_lines_data, fig)
 
-            # Draw vertical resolution lines
-            if resolution_dates:
-                for i, res_date in enumerate(resolution_dates):
-                    if i > 0 and i < len(resolution_dates) - 1:
-                        combined_ax.axvline(x=res_date, color='red', linestyle=':',
-                                          linewidth=1, alpha=0.5, zorder=3)
+        # Draw vertical resolution lines
+        if resolution_dates:
+            for i, res_date in enumerate(resolution_dates):
+                if i > 0 and i < len(resolution_dates) - 1:
+                    combined_ax.axvline(x=res_date, color='red', linestyle=':',
+                                      linewidth=1, alpha=0.5, zorder=3)
 
     # Plot Trading Volume graph
     if volume_data_normalized:

@@ -9,7 +9,7 @@ A Python script to track and visualize stock performance over customizable time 
 - Accept both ticker symbols and ISIN codes (can be mixed)
 - Works with stocks, ETFs, and other securities
 - Optional benchmark comparison (displayed as a grey dashed line)
-- Combined Index chart: when using a benchmark, see how all your stocks perform together as an equal-weighted index vs the benchmark
+- Combined Index chart: see how all your stocks perform together as an equal-weighted index (optionally vs a benchmark)
 - Threshold markers: mark the point where each line reaches a specific percentage increase on all charts
 - Interactive tooltips showing all values at cursor position, sorted by percentage descending
 - Resolution-based analysis: define time intervals with vertical lines on charts
@@ -164,23 +164,28 @@ python stock_tracker.py AAPL MSFT META COKE --period 3mo --resolution "2w" --ben
 - Percentage values are color-coded: **green** for positive gains, **red** for negative losses in legend
 
 ### Chart Layout
-**Without benchmark:**
+**With single stock:**
+- Stock Performance graph (individual stock)
+- Trading Volume graph
+
+**With multiple stocks (without benchmark):**
 - Stock Performance graph (individual stocks)
+- **Combined Index Performance** graph (equal-weighted average of all your stocks)
 - Trading Volume graph (all stocks)
 
-**With benchmark:**
+**With multiple stocks and benchmark:**
 - Stock Performance graph (individual stocks + benchmark)
-- **Combined Index vs Benchmark** graph (equal-weighted average of all your stocks vs benchmark)
-- Trading Volume graph (all stocks)
+- **Combined Index Performance** graph (equal-weighted average of all your stocks vs benchmark)
+- Trading Volume graph (all stocks + benchmark)
 
 ### Combined Index Chart
-- The Combined Index chart only appears when you use the `--benchmark` option
+- The Combined Index chart appears when tracking 2 or more stocks
 - Calculates an equal-weighted average of all non-benchmark stocks
 - Treats your stocks as if they were a single index/portfolio
-- Shows how your combined portfolio performs against the benchmark
-- Blue line = Combined Index, Grey dashed line = Benchmark
-- Both normalized to start at 0% for easy comparison
-- Useful to see if your overall stock selection beats the benchmark
+- Blue line = Combined Index
+- When using `--benchmark`, also shows the benchmark as a grey dashed line for comparison
+- All lines normalized to start at 0% for easy comparison
+- Useful to see how your overall stock selection performs (and optionally compare against a benchmark)
 
 ### ISIN Support
 - You can use 12-character ISIN codes (e.g., US0378331005 for Apple)
