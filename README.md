@@ -1,27 +1,20 @@
 # Stock Tracker
 
-A Python script to track and visualize stock performance over customizable time periods.
+A Python script to track and visualize stock performance over customizable time periods against a benchmark.
 
 ## Features
 
 - Fetch real-time and historical stock data
 - Normalized performance chart: all stocks start at 0% for easy comparison
-- Compare stocks with different price levels side-by-side
-- Support for multiple stocks on a single chart
 - Accept both ticker symbols and ISIN codes (can be mixed)
 - Works with stocks, ETFs, and other securities
-- Optional benchmark comparison (displayed in grey as dashed line)
-- **Combined Index chart**: when using a benchmark, see how all your stocks perform together as an equal-weighted index vs the benchmark
-- **Threshold markers**: mark the point where each line reaches a specific percentage increase on all charts
-- **Hover tooltips**: interactive tooltips showing all values at cursor position, sorted by percentage descending
+- Optional benchmark comparison (displayed as a grey dashed line)
+- Combined Index chart: when using a benchmark, see how all your stocks perform together as an equal-weighted index vs the benchmark
+- Threshold markers: mark the point where each line reaches a specific percentage increase on all charts
+- Interactive tooltips showing all values at cursor position, sorted by percentage descending
 - Resolution-based analysis: define time intervals with vertical lines on charts
 - Trading volume graph: visualize normalized daily trading volume changes
 - Flexible time period options (relative periods or custom date ranges)
-- Interactive matplotlib charts with toolbar
-- Display percentage change for each stock over the selected period
-- Color-coded performance: green for gains, red for losses in legend
-- Legend sorted by performance (percentage change descending)
-- Scrollable window for large charts
 
 ## Installation
 
@@ -63,22 +56,12 @@ Compare multiple stocks over 6 months:
 python stock_tracker.py COKE AAPL MSFT --period 6mo
 ```
 
-Use a custom date range:
+Use a custom date range and title:
 ```bash
-python stock_tracker.py TSLA --period 2024-01-01:2024-12-31
+python stock_tracker.py GOOGL AMZN --period 2024-01-01:2024-12-31 --title "Tech Giants 2024"
 ```
 
-Track multiple stocks with a custom title:
-```bash
-python stock_tracker.py GOOGL AMZN --period 3mo --title "Tech Giants Q4 2024"
-```
-
-Use ISIN codes (works for stocks and ETFs):
-```bash
-python stock_tracker.py US0378331005 --period 1y
-```
-
-Mix tickers and ISINs:
+Use ISIN codes (works for stocks and ETFs and can also be mixed with tickers):
 ```bash
 python stock_tracker.py AAPL IE00B4BNMY34 --period 6mo
 ```
@@ -88,12 +71,12 @@ Compare stocks against a benchmark (note: quote the `^` character):
 python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC"
 ```
 
-Use ISIN as benchmark:
+Use ISIN for the benchmark:
 ```bash
 python stock_tracker.py AAPL MSFT --period 6mo --benchmark IE00B4BNMY34
 ```
 
-Use monthly resolution with vertical lines:
+Use monthly resolution with vertical lines each month:
 ```bash
 python stock_tracker.py AAPL GOOGL --period 1y --resolution "1mo"
 ```
@@ -103,19 +86,14 @@ Use weekly resolution for detailed analysis:
 python stock_tracker.py AAPL GOOGL --period 1y --resolution "1w"
 ```
 
-Compare multiple stocks against a benchmark (shows Combined Index chart):
-```bash
-python stock_tracker.py AAPL MSFT META COKE --period 2mo --benchmark "^GSPC"
-```
-
 Mark 5% threshold on all lines:
 ```bash
 python stock_tracker.py AAPL MSFT --period 1y --mark-threshold 5
 ```
 
-Combine threshold markers with benchmark:
+Combine everything:
 ```bash
-python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC" --mark-threshold 10
+python stock_tracker.py AAPL MSFT META COKE --period 3mo --resolution "2w" --benchmark IE00B4BNMY34 --mark-threshold 5
 ```
 
 ### Command Line Options
@@ -158,11 +136,11 @@ python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC" --mark-thresho
 
 ## Popular Benchmark Tickers
 
+- ^FTSE - FTSE 100 Index
 - ^GSPC - S&P 500 Index
 - ^DJI - Dow Jones Industrial Average
 - ^IXIC - NASDAQ Composite
 - ^RUT - Russell 2000 Index
-- ^FTSE - FTSE 100 Index
 - ^GDAXI - DAX Index (Germany)
 - ^N225 - Nikkei 225 (Japan)
 
@@ -178,11 +156,10 @@ python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC" --mark-thresho
 
 ### General
 - Stock data is fetched from Yahoo Finance via the yfinance library
-- The chart displays normalized performance: all stocks start at 0% and show relative percentage change over time
-- This normalization makes it easy to compare performance of stocks with vastly different price levels
+- The chart displays normalized performance: all stocks start at 0% and show relative percentage change over time.  
+  This normalization makes it easy to compare performance of stocks with vastly different price levels
 - Charts are interactive with matplotlib toolbar (zoom/pan)
-- Scrollable window automatically appears when content is large
-- Percentage change is displayed in the legend and printed to the console
+- Window is scrollable for large content with PyQt5
 - Legend is automatically sorted by performance (best to worst)
 - Percentage values are color-coded: **green** for positive gains, **red** for negative losses in legend
 
@@ -232,20 +209,3 @@ python stock_tracker.py TSLA RIVN --period 1y --benchmark "^GSPC" --mark-thresho
 - Markers are color-matched to their respective lines for easy identification
 - Useful for comparing how quickly different stocks reach specific performance milestones
 - If a line never reaches the threshold, no marker is shown for that line (but the horizontal line still appears)
-
-### Trading Volume
-- Trading volume graph shows normalized daily volume changes starting at 0% for easy comparison across stocks
-- Volume data is fetched from Yahoo Finance along with price data
-
-### Hover Tooltips
-- Interactive tooltips appear when hovering over any of the three charts
-- Shows all values at the cursor's x-position (date), sorted by percentage descending
-- Displays:
-  - Date at cursor position
-  - All ticker symbols with their percentage values at that date
-  - Values sorted from highest to lowest
-- Automatically appears/disappears as you move the mouse
-- Tooltip follows your cursor vertically for easy reading
-
-### Other
-- Data availability depends on the stock and time period selected
