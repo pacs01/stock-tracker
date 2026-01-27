@@ -432,6 +432,10 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             df = item['df']
             is_benchmark = item['is_benchmark']
 
+            # Skip benchmarks from volume chart
+            if is_benchmark:
+                continue
+
             if ticker not in volume_data_normalized:
                 continue
 
@@ -456,13 +460,9 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
             # Get stored color from performance graph
             color = color_mapping.get(ticker)
 
-            # Plot with same style as performance graph
-            if is_benchmark:
-                vol_line, = volume_ax.plot(df.index, normalized_vol, label=label, linewidth=2,
-                              color='grey', linestyle='--', alpha=0.7, zorder=2)
-            else:
-                vol_line, = volume_ax.plot(df.index, normalized_vol, label=label, linewidth=2,
-                              color=color, zorder=2)
+            # Plot volume line
+            vol_line, = volume_ax.plot(df.index, normalized_vol, label=label, linewidth=2,
+                          color=color, zorder=2)
 
             # Store line data for hover tooltip
             volume_lines_data.append({
@@ -487,6 +487,11 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         for item in items_with_pct:
             ticker = item['ticker']
             df = item['df']
+            is_benchmark = item['is_benchmark']
+
+            # Skip benchmarks from volume chart
+            if is_benchmark:
+                continue
 
             if ticker not in volume_data_normalized:
                 continue
