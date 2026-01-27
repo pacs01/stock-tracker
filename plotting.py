@@ -289,7 +289,11 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
     ax.set_xlabel('Date', fontsize=12)
     ax.set_ylabel('Change (%)', fontsize=12)
     ax.set_title(title, fontsize=14, fontweight='bold')
-    legend = ax.legend(loc='upper left')
+    legend = ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left', borderaxespad=0)
+    legend.set_draggable(True)
+
+    # Store legend references for toggle functionality
+    legend_map = {ax: legend}
 
     # Colorize legend text based on percentage change
     for i, item in enumerate(items_with_pct):
@@ -391,7 +395,11 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         combined_ax.set_xlabel('Date', fontsize=12)
         combined_ax.set_ylabel('Change (%)', fontsize=12)
         combined_ax.set_title('Combined Index Performance', fontsize=14, fontweight='bold')
-        combined_legend = combined_ax.legend(loc='upper left')
+        combined_legend = combined_ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left', borderaxespad=0)
+        combined_legend.set_draggable(True)
+
+        # Store combined legend reference
+        legend_map[combined_ax] = combined_legend
 
         # Colorize legend text
         combined_legend_texts = combined_legend.get_texts()
@@ -468,7 +476,11 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
         volume_ax.set_xlabel('Date', fontsize=12)
         volume_ax.set_ylabel('Volume Change (%)', fontsize=12)
         volume_ax.set_title('Trading Volume', fontsize=14, fontweight='bold')
-        volume_legend = volume_ax.legend(loc='upper left')
+        volume_legend = volume_ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left', borderaxespad=0)
+        volume_legend.set_draggable(True)
+
+        # Store volume legend reference
+        legend_map[volume_ax] = volume_legend
 
         # Colorize legend text based on volume percentage change
         legend_idx = 0
@@ -519,6 +531,14 @@ def plot_stock_data(stock_data, title="Stock Performance", benchmark_data=None, 
 
     # Apply tight layout
     plt.tight_layout(pad=1.5, h_pad=1.0)
+
+    # Add unified event handler for toggling legends with right-click
+    def toggle_legend_visibility(event):
+        if event.button == 3 and event.inaxes in legend_map:  # Right-click
+            legend = legend_map[event.inaxes]
+            legend.set_visible(not legend.get_visible())
+            fig.canvas.draw_idle()
+    fig.canvas.mpl_connect('button_press_event', toggle_legend_visibility)
 
     # Show figure in scrollable window
     show_figure_with_scrollbar(fig, title=title)
